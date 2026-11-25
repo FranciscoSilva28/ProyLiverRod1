@@ -51,6 +51,7 @@ evalúa la calidad de la documentación con IA y genera reportes con la puntuaci
 | AssignedSupportOrganization  | Organización técnica asignada (ej: TI-SOPORTE) |
 | AssignedGroup                | Grupo técnico asignado (ej: ATS LIV)           |
 | LastResolvedDate             | Fecha de cierre/resolución — gráfica 9 (evolución temporal) |
+| Status                       | Estado del ticket (Cerrado, Cancelado, Asignado, ...) |
 
 ### Columnas DESCARTADAS
 
@@ -271,7 +272,7 @@ Incluye todas las columnas para dashboards y chat:
 - `ResolutionCategoryTier1`, `ResolutionCategoryTier2`, `ResolutionCategoryTier3` (AM/AN/AO)
 - `ClosureProductCategoryTier1`, `ClosureProductCategoryTier2`, `ClosureProductCategoryTier3` (AP/AQ/AR)
 - `RESOLUCION` (AW)
-- `AssignedSupportOrganization`, `AssignedGroup`, `LastResolvedDate`
+- `AssignedSupportOrganization`, `AssignedGroup`, `LastResolvedDate`, `Status`
 - `score_total`, `score_dispositivo`, `score_sintoma`, `score_solucion`
 - `justificacion_dispositivo`, `justificacion_sintoma`, `justificacion_solucion`
 
@@ -420,6 +421,12 @@ Las gráficas son **100% Python/pandas** — Gemini no participa en su generaci�
 | Columnas AL y AS                  | Descartadas (fórmulas CONCATENATE)                                 |
 | Columnas AI, AJ, AK               | Descartadas (82–90% similares a AP/AQ/AR; AR es el CI definitivo)  |
 | AK como fallback de AR            | No se usa                                                          |
+| Tickets evaluados                 | Todos los `Status` (Cerrado, Cancelado, Asignado, Pendiente, En curso) |
+| Tickets de prueba                 | Se evalúan normal (sin filtro por palabra clave)                   |
+| Formatos de entrada               | `.xlsx` y `.ods`                                                   |
+| AW sin letras ni dígitos (`.`, `-`) | Se trata como AW inválido (0 pts, sin llamar a Gemini)           |
+| Formato `LastResolvedDate`        | `MM/DD/YYYY, hh:mm:ss AM/PM` (ej: `05/07/2026, 12:05:22 PM`)       |
+| Mayúsculas en Tiers               | Se normalizan a MAYÚSCULAS (`Hardware` → `HARDWARE`)               |
 | Lectura de columnas               | Por nombre de encabezado, no por índice                            |
 | Entrada a la app                  | Excel original completo; pandas filtra columnas relevantes         |
 | Agente evaluador (Momento 1)      | Batch, una sola pasada, evalúa AW contra criterios del .md         |

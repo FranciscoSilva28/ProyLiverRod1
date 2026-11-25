@@ -27,7 +27,13 @@ COL_CI = "ClosureProductCategoryTier3"  # AR — columna "Dispositivo" del Excel
 COL_RESOLUCION = "RESOLUCION"  # AW — columna principal
 
 # Solo para dashboards y chat
-COLS_DASHBOARD = ["AssignedSupportOrganization", "AssignedGroup", "LastResolvedDate"]
+COL_LAST_RESOLVED = "LastResolvedDate"  # formato en el export: "05/07/2026, 12:05:22 PM" (MM/DD/YYYY)
+COL_STATUS = "Status"  # se evalúan TODOS los estados (Cerrado, Cancelado, Asignado, ...)
+COLS_DASHBOARD = ["AssignedSupportOrganization", "AssignedGroup", COL_LAST_RESOLVED, COL_STATUS]
+LAST_RESOLVED_FORMAT = "%m/%d/%Y, %I:%M:%S %p"
+
+# Formatos de archivo aceptados → engine de pandas
+ENGINES = {".xlsx": "openpyxl", ".ods": "odf"}
 
 COLS_TIER = COLS_CATEGORIZATION + COLS_RESOLUTION + COLS_CLOSURE_PRODUCT
 
@@ -53,6 +59,9 @@ PTS_SINTOMA = 30
 PTS_SOLUCION = 50
 
 JUSTIFICACION_AW_VACIO = "AW sin contenido válido"
+
+# Nombres cortos de AP/AQ/AR para la justificación de Dispositivo
+CLOSURE_SHORT_NAMES = dict(zip(COLS_CLOSURE_PRODUCT, ["AP", "AQ", "AR"]))
 
 # --- Excel de salida (orden exacto) ------------------------------------------------
 

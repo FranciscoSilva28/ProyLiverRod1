@@ -2,12 +2,20 @@
 
 import pandas as pd
 
-from app.core.constants import FORMULA_PREFIX, INVALID_VALUES
+from app.core.constants import (
+    COL_INCIDENT,
+    COL_LAST_RESOLVED,
+    COL_RESOLUCION,
+    COLS_TIER,
+    FORMULA_PREFIX,
+    INVALID_VALUES,
+    LAST_RESOLVED_FORMAT,
+)
 
 
 def is_valid(value) -> bool:
     """True si el valor no es vacío, None, SIN DATOS, IMOD, PENDIENTE ni fórmula sin evaluar."""
-    if value is None or (isinstance(value, float) and pd.isna(value)):
+    if value is None or (isinstance(value, float) and pd.isna(value)) or value is pd.NA:
         return False
     text = str(value).strip()
     if text.startswith(FORMULA_PREFIX):
@@ -15,6 +23,39 @@ def is_valid(value) -> bool:
     return text.upper() not in INVALID_VALUES
 
 
+def is_valid_aw(value) -> bool:
+    """AW válido: pasa is_valid y tiene al menos una letra o dígito (descarta '.', '-', etc.)."""
+    return is_valid(value) and any(ch.isalnum() for ch in str(value))
+
+
+def _normalize_tier(value):
+    """Mayúsculas y espacios colapsados ('Hardware ' → 'HARDWARE'); inválido → NA."""
+    if not is_valid(value):
+        return pd.NA
+    return " ".join(str(value).split()).upper()
+
+
+def _parse_dates(series: pd.Series) -> pd.Series:
+    """Formato del export ('05/07/2026, 12:05:22 PM'); si la celda era fecha real, formato ISO."""
+    parsed = pd.to_datetime(series, format=LAST_RESOLVED_FORMAT, errors="coerce")
+    pending = parsed.isna() & series.notna()
+    if pending.any():
+        parsed[pending] = pd.to_datetime(series[pending], format="ISO8601", errors="coerce")
+    return parsed
+
+
 def clean(df: pd.DataFrame) -> pd.DataFrame:
-    """Normaliza columnas Tier y AW; agrega columnas booleanas de validez."""
-    raise NotImplementedError
+    """Normaliza Tiers, limpia AW y fechas, y agrega la columna booleana `aw_valido`."""
+    df = df.copy()
+
+    df[COL_INCIDENT] = df[COL_INCIDENT].str.strip()
+
+    for col in COLS_TIER:
+        df[col] = df[col].map(_normalize_tier).astype("string")
+
+    df[COL_RESOLUCION] = df[COL_RESOLUCION].str.strip()
+    df["aw_valido"] = df[COL_RESOLUCION].map(is_valid_aw).astype(bool)
+
+    df[COL_LAST_RESOLVED] = _parse_dates(df[COL_LAST_RESOLVED])
+
+    return df
