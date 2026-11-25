@@ -4,16 +4,20 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}Analizador de Tickets — Liverpool{% endblock %}</title>
+  {# TODO: alojar fuentes en static/fonts si la red corporativa bloquea Google Fonts #}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Alata&family=Instrument+Sans:wght@400;500;600;700&family=Red+Hat+Mono:wght@500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/output.css') }}">
   {% block head %}{% endblock %}
 </head>
-<body class="bg-surface text-on-surface font-body antialiased">
+<body class="min-h-screen bg-surface text-on-surface font-body antialiased">
   {% include "partials/navbar.html" %}
   <main class="max-w-[1280px] mx-auto px-page-margin py-gutter-lg">
     {% block content %}{% endblock %}
   </main>
   {% block drawer %}{% endblock %}
-  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

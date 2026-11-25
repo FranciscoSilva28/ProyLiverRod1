@@ -1,0 +1,13 @@
+{# Uso: {% with id="x", titulo="...", subtitulo="...", ancho=False %}{% include "partials/chart_card.html" %}{% endwith %} #}
+<article class="bg-surface border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md {{ 'md:col-span-2' if ancho }}">
+  <header>
+    <h2 class="text-title-md">{{ titulo }}</h2>
+    <p class="text-body-sm text-on-surface-variant">{{ subtitulo }}</p>
+  </header>
+  <div id="chart-{{ id }}" class="chart-slot min-h-[280px] flex items-center justify-center">
+    <p class="chart-placeholder text-body-sm text-on-surface-variant flex items-center gap-gutter-sm">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bar_chart</span>
+      Las gráficas aparecerán al terminar el análisis
+    </p>
+  </div>
+</article>

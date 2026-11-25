@@ -11,5 +11,8 @@ __pycache__/
 *.parquet
 data/
 
+# Binarios locales (Tailwind standalone)
+tools/
+
 # CSS compilado
 app/static/css/output.css

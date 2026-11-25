@@ -18,6 +18,21 @@ evalúa la calidad de la documentación con IA y genera reportes con la puntuaci
 
 ---
 
+## Comandos de desarrollo
+
+```powershell
+.venv\Scripts\activate                     # entorno virtual
+python run.py                              # servidor en http://127.0.0.1:5000
+python -m pytest -q                        # tests
+tools\tailwindcss.exe -c tailwind.config.js -i app/static/css/input.css -o app/static/css/output.css --minify
+```
+
+- `tools/tailwindcss.exe` es el ejecutable standalone de Tailwind v3.4.17 (no está en git). Recompilar el CSS tras cambiar clases en templates o JS (agregar `--watch` mientras se trabaja en la UI).
+- Sin `GCP_PROJECT` en `.env` la app corre en **modo sin IA**: solo puntúa AP/AQ/AR y la UI muestra un aviso.
+- En local, las sesiones se guardan en `data/sessions/<session_id>/` (excluido de git).
+
+---
+
 ## Archivo Excel de entrada
 
 - ~66,652 registros, una sola hoja, 55 columnas (A–BC)

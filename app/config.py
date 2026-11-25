@@ -16,8 +16,16 @@ class Config:
     GCP_LOCATION = os.environ.get("GCP_LOCATION", "us-central1")
     GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash")  # ⚠️ pendiente #9
 
+    # Sin GCP_PROJECT la app corre en "modo sin IA": Síntoma/Solución/Dispositivo-AW = 0
+    GEMINI_ENABLED = bool(GCP_PROJECT)
+
     # Cloud Storage (estado de sesión: .parquet por session_id)
     GCS_BUCKET = os.environ.get("GCS_BUCKET", "")
+    # Desarrollo local: sesiones en disco mientras no se conecte Cloud Storage
+    LOCAL_SESSIONS_DIR = os.environ.get("LOCAL_SESSIONS_DIR", "data/sessions")
+
+    # Límite de carga (la petición a Cloud Run admite máx. 32 MiB)
+    MAX_CONTENT_LENGTH = 30 * 1024 * 1024
 
     # Procesamiento batch (Momento 1)
     BATCH_SIZE = int(os.environ.get("BATCH_SIZE", "50"))

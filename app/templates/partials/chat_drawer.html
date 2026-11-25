@@ -1,3 +1,41 @@
 {# Drawer derecho de 420px — ver LiverSystemDesign.md → Components → Chat drawer #}
-<aside id="chat-drawer" aria-hidden="true" hidden>
+<div id="chat-backdrop" class="fixed inset-0 z-40 bg-on-surface/25 hidden"></div>
+<aside id="chat-drawer" aria-labelledby="chat-title" aria-hidden="true" inert
+       class="fixed top-0 right-0 z-50 h-dvh w-full sm:w-drawer bg-surface border-l border-outline-variant
+              shadow-[0_12px_32px_rgba(26,22,24,0.10)] flex flex-col translate-x-full
+              transition-transform duration-drawer-exit ease-drawer-exit">
+  <header class="h-16 px-gutter-md flex items-center justify-between bg-rosa-liverpool text-on-rosa-liverpool">
+    <h2 id="chat-title" class="font-headline text-headline-md flex items-center gap-gutter-sm">
+      <span class="material-symbols-outlined" aria-hidden="true">smart_toy</span> Agente
+    </h2>
+    <button id="close-chat-btn" type="button" aria-label="Cerrar chat"
+            class="p-gutter-xs rounded hover:bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-rosa-liverpool">
+      <span class="material-symbols-outlined" aria-hidden="true">close</span>
+    </button>
+  </header>
+
+  <div id="chat-messages" class="flex-1 overflow-y-auto p-gutter-md flex flex-col gap-gutter-sm bg-surface-container-low" aria-live="polite">
+    <div class="self-start max-w-[85%] bg-surface border border-outline-variant rounded p-gutter-md text-body-md">
+      Pregúntame sobre el análisis del Excel cargado: promedios, grupos, prioridades o tickets específicos.
+    </div>
+  </div>
+
+  <div class="px-gutter-md pt-gutter-sm flex flex-wrap gap-gutter-sm">
+    {% for prompt in ["Promedio de score por prioridad", "Top 10 tickets con score más bajo", "¿Qué grupo técnico documenta peor?"] %}
+    <button type="button" data-quick-prompt="{{ prompt }}"
+            class="px-gutter-md py-gutter-xs rounded-full border border-outline-variant text-label-sm text-primary hover:bg-primary-container">
+      {{ prompt }}
+    </button>
+    {% endfor %}
+  </div>
+
+  <form id="chat-form" class="p-gutter-md flex gap-gutter-sm">
+    <label for="chat-input" class="sr-only">Pregunta sobre el análisis</label>
+    <input id="chat-input" type="text" autocomplete="off" placeholder="Pregunta sobre el análisis…"
+           class="flex-1 rounded border border-outline-variant px-gutter-md py-gutter-sm text-body-md focus:outline-none focus:ring-2 focus:ring-primary">
+    <button type="submit" aria-label="Enviar consulta"
+            class="px-gutter-md rounded bg-primary text-on-primary hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+      <span class="material-symbols-outlined" aria-hidden="true">send</span>
+    </button>
+  </form>
 </aside>
