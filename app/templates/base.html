@@ -15,11 +15,11 @@
 <body class="min-h-screen flex flex-col bg-surface-container-low text-on-surface font-body antialiased">
   {% include "partials/navbar.html" %}
   {% block hero %}{% endblock %}
-  <main class="flex-1 w-full max-w-[1280px] mx-auto px-page-margin pb-section">
+  <main class="flex-1 page-container pb-section">
     {% block content %}{% endblock %}
   </main>
   <footer class="border-t border-outline-variant bg-surface">
-    <div class="max-w-[1280px] mx-auto px-page-margin py-gutter-md flex flex-wrap items-center justify-between gap-gutter-sm text-body-sm text-on-surface-variant">
+    <div class="page-container py-gutter-md flex flex-wrap items-center justify-between gap-gutter-sm text-body-sm text-on-surface-variant">
       <span>Liverpool · Soporte TI</span>
       <span>Evaluación según el estándar de Gestión de Atención de Incidentes</span>
     </div>

@@ -7,7 +7,7 @@
       <p class="text-body-sm text-on-surface-variant">{{ subtitulo }}</p>
     </div>
   </header>
-  <div id="chart-{{ id }}" class="chart-slot min-h-[280px] flex items-center justify-center rounded bg-surface-container-low">
+  <div id="chart-{{ id }}" class="chart-slot {{ 'min-h-[420px]' if ancho else 'min-h-[360px]' }} flex items-center justify-center rounded bg-surface-container-low">
     <p class="chart-placeholder text-body-sm text-on-surface-variant flex flex-col items-center gap-gutter-sm text-center px-gutter-md">
       <span class="material-symbols-outlined text-[32px] text-outline" aria-hidden="true">{{ icono }}</span>
       <span class="placeholder-text">Las gráficas aparecerán al terminar el análisis</span>

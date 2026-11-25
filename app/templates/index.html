@@ -17,7 +17,7 @@
 <section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
 
   {# ── Columna izquierda: acciones ── #}
-  <div class="lg:col-span-4 flex flex-col gap-gutter-lg lg:sticky lg:top-[96px]">
+  <div class="lg:col-span-4 2xl:col-span-3 flex flex-col gap-gutter-lg lg:sticky lg:top-[96px]">
     <article class="card flex flex-col gap-gutter-md animate-fade-up [animation-delay:160ms]">
       <header class="flex items-center justify-between gap-gutter-sm">
         <div class="flex items-center gap-gutter-md">
@@ -98,7 +98,7 @@
   </div>
 
   {# ── Columna derecha: dashboards ── #}
-  <div class="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-gutter-lg">
+  <div class="lg:col-span-8 2xl:col-span-9 grid grid-cols-1 md:grid-cols-2 gap-gutter-lg">
     {% set cards = [
       ("distribucion", "Distribución de scores", "Tickets por rango de score total (0–100)", "bar_chart", False),
       ("cumplimiento", "Cumplimiento por dimensión", "% de puntos obtenidos sobre el máximo de cada dimensión", "rule", False),

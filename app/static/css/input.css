@@ -6,12 +6,17 @@
    tools\tailwindcss.exe -c tailwind.config.js -i app/static/css/input.css -o app/static/css/output.css --minify */
 
 @layer components {
+  /* Contenedor de página: aprovecha pantallas anchas (máx. 1760px) */
+  .page-container {
+    @apply w-full max-w-[1760px] mx-auto px-gutter-md sm:px-gutter-lg xl:px-gutter-xl;
+  }
   .card {
     @apply bg-surface border border-outline-variant rounded-md p-gutter-lg shadow-card
            transition-[box-shadow,transform] duration-state-change ease-state-change;
   }
+  /* Solo sombra: sin desplazamiento para no mover las gráficas al pasar el mouse */
   .card-hover {
-    @apply hover:shadow-card-hover hover:-translate-y-0.5;
+    @apply hover:shadow-card-hover;
   }
   .icon-chip {
     @apply inline-flex items-center justify-center w-9 h-9 shrink-0 rounded bg-primary-container text-primary;

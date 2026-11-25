@@ -141,6 +141,15 @@ plotly:
 
 Chart titles live in the card header (HTML), not inside the Plotly figure.
 
+**Clean chart rules:**
+
+- Only horizontal, dotted, faint gridlines (`#EFE9EC`); no axis lines or tick marks.
+- Bars with `6px` corner radius and `0.35` gap; values as labels outside the bar.
+- Horizontal bars hide the value axis (the labels carry the numbers).
+- Heatmap cells separated by `4px` gaps; column labels on top.
+- Lines are straight between points (no spline: smoothing invents peaks that are not in the data).
+- Automatic margins so long group names are never clipped; transparent figure background.
+
 ## Typography
 
 **Alata** for page titles, section headings and KPI figures. **Instrument Sans** for all functional
@@ -177,11 +186,13 @@ Fonts should be self-hosted under `static/fonts/` in case the corporate network 
   Liverpool isotype at 12% opacity, title, intro, 3-step chips and the 3 KPI tiles (translucent white).
   The main content overlaps the hero by `56px` for depth.
 - **Page background:** `surface-container-low` (`#F8F9FA`) so white cards stand out. Footer in white.
-- **Main area:** max width `1280px`, `24px` page margin, two columns on desktop (`≥ 1024px`):
-  - **Left — Acciones** (`4/12`): upload card (dropzone, "Analizar", progress bar, download buttons)
-    and the KPI summary.
-  - **Right — Dashboards** (`8/12`): grid of chart cards, 2 per row. Cards that need width span
-    the full row: **heatmap**, **evolución temporal** and **tabla Top 10**.
+- **Main area (`.page-container`):** max width `1760px`; side padding `16px` / `24px` (≥640px) /
+  `32px` (≥1280px). Two columns on desktop (`≥ 1024px`):
+  - **Left — Acciones** (`4/12`, `3/12` from `1536px`): upload card (dropzone, "Analizar", progress
+    bar, download buttons) and the scoring explainer. KPIs live in the hero.
+  - **Right — Dashboards** (`8/12`, `9/12` from `1536px`): grid of chart cards, 2 per row. Cards that
+    need width span the full row: **heatmap**, **AW por grupo**, **evolución temporal** and **tabla Top 10**.
+- **Chart heights:** `360px` half-width, `420px` full-width.
 - **Chat drawer:** slides in from the **right**, `420px` wide (full width below `640px`), overlays
   the content with a light backdrop. The left column stays visible behind the backdrop.
 - **Below `1024px`:** columns stack (acciones first, dashboards after), one chart per row.
@@ -198,7 +209,7 @@ spacing:
   page-margin: 24px
 layout:
   navbar-height: 64px
-  content-max-width: 1280px
+  content-max-width: 1760px
   drawer-width: 420px
   breakpoint-columns: 1024px
   breakpoint-drawer-full: 640px

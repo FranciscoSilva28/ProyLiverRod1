@@ -1,6 +1,8 @@
 """Las 10 gráficas de dashboards con Plotly (100% Python/pandas).
 
 Paleta y layout base: ver LiverSystemDesign.md → "Chart palette (Plotly)".
+Estilo: solo líneas guía horizontales tenues, barras redondeadas, valores como etiquetas,
+márgenes automáticos para nombres largos.
 """
 
 import json
@@ -20,8 +22,9 @@ from app.core.constants import (
 
 ROSA = "#E10098"
 PRIMARY = "#B50079"
-GRID = "#E2DCE0"
+GRID = "#EFE9EC"
 AXIS_TEXT = "#59404A"
+TEXT = "#1A1618"
 NEUTRO = "#C9BEC4"
 SEQ = ["#FCEEF4", "#F7A8CE", "#E10098", "#8B005C", "#4A0030"]
 DIMENSIONES = {  # columna → (etiqueta, color, máximo)
@@ -31,22 +34,43 @@ DIMENSIONES = {  # columna → (etiqueta, color, máximo)
 }
 RANGOS = ["0–20", "21–40", "41–60", "61–80", "81–100"]
 TOP_GRUPOS = 10
+ALTO = 360        # gráficas en media columna
+ALTO_ANCHO = 420  # gráficas a lo ancho
+FONT = "Instrument Sans, sans-serif"
 
 
-def _layout(fig: go.Figure, **extra) -> dict:
+def _layout(fig: go.Figure, height: int = ALTO, horizontal: bool = False, **extra) -> dict:
+    """Layout base. `horizontal=True` para barras horizontales (líneas guía verticales ocultas)."""
     base = dict(
-        font=dict(family="Instrument Sans, sans-serif", size=12, color="#1A1618"),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        margin=dict(l=48, r=16, t=16, b=40),
-        hoverlabel=dict(bgcolor="#26171E", font_color="#FFFFFF", font_family="Instrument Sans"),
+        height=height,
+        font=dict(family=FONT, size=13, color=TEXT),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        margin=dict(l=8, r=24, t=8, b=8),
+        hoverlabel=dict(bgcolor="#26171E", bordercolor="#26171E", font=dict(color="#FFFFFF", family=FONT, size=13)),
         separators=".,",
         showlegend=False,
+        bargap=0.35,
+        barcornerradius=6,
+        uniformtext=dict(minsize=11, mode="hide"),
     )
-    fig.update_layout(**{**base, **extra})
-    fig.update_xaxes(gridcolor=GRID, linecolor=GRID, tickfont_color=AXIS_TEXT, zeroline=False)
-    fig.update_yaxes(gridcolor=GRID, linecolor=GRID, tickfont_color=AXIS_TEXT, zeroline=False)
+    fig.update_layout(**base)
+    axis = dict(showline=False, zeroline=False, ticks="", automargin=True, ticklabelstandoff=8,
+                tickfont=dict(color=AXIS_TEXT, size=12), title_font=dict(color=AXIS_TEXT, size=12))
+    grid = dict(showgrid=True, gridcolor=GRID, griddash="dot")
+    if horizontal:
+        fig.update_xaxes(**axis, showgrid=False, showticklabels=False)
+        fig.update_yaxes(**axis, showgrid=False)
+    else:
+        fig.update_xaxes(**axis, showgrid=False)
+        fig.update_yaxes(**axis, **grid)
+    fig.update_layout(**extra)  # al final: los ajustes de cada gráfica ganan sobre la base
     return json.loads(pio.to_json(fig))
+
+
+def _bar_text(values, suffix=""):
+    return dict(text=[f"{v:,.1f}{suffix}" if isinstance(v, float) else f"{v:,}{suffix}" for v in values],
+                textposition="outside", textfont=dict(size=12, color=TEXT), cliponaxis=False)
 
 
 def _grupo(df: pd.DataFrame) -> pd.Series:
@@ -57,61 +81,76 @@ def _top_grupos(df: pd.DataFrame) -> list[str]:
     return _grupo(df).value_counts().head(TOP_GRUPOS).index.tolist()
 
 
+def _rango_y(maximo: float) -> list[float]:
+    """Espacio extra arriba para las etiquetas de valor."""
+    return [0, max(maximo, 1) * 1.15]
+
+
 def distribucion_scores(df):
     rangos = pd.cut(df["score_total"], bins=[-1, 20, 40, 60, 80, 100], labels=RANGOS)
     counts = rangos.value_counts().reindex(RANGOS, fill_value=0)
     fig = go.Figure(go.Bar(
-        x=RANGOS, y=counts.values, marker_color=SEQ, marker_line_color=GRID, marker_line_width=1,
-        text=counts.values, textposition="outside", hovertemplate="%{x} pts: %{y:,} tickets<extra></extra>",
+        x=[f"{r} pts" for r in RANGOS], y=counts.values,
+        marker_color=["#F7A8CE", "#EB5BB0", "#E10098", "#8B005C", "#4A0030"],  # rampa del design system
+        marker_line_width=0, hovertemplate="%{x}: %{y:,} tickets<extra></extra>",
+        **_bar_text([int(v) for v in counts.values]),
     ))
-    return _layout(fig, xaxis_title="Rango de score total", yaxis_title="Tickets")
+    return _layout(fig, yaxis=dict(title="Tickets", range=_rango_y(counts.max())))
 
 
 def cumplimiento_dimension(df):
     etiquetas, valores, colores = [], [], []
     for col, (label, color, maximo) in DIMENSIONES.items():
-        etiquetas.append(label)
-        valores.append(round(df[col].mean() / maximo * 100, 1) if len(df) else 0)
+        etiquetas.append(f"{label} ({maximo} pts)")
+        valores.append(round(df[col].mean() / maximo * 100, 1) if len(df) else 0.0)
         colores.append(color)
-    fig = go.Figure(go.Bar(
-        x=valores, y=etiquetas, orientation="h", marker_color=colores,
-        text=[f"{v:.1f}%" for v in valores], textposition="outside",
-        hovertemplate="%{y}: %{x:.1f}% del máximo<extra></extra>",
-    ))
-    return _layout(fig, xaxis=dict(range=[0, 110], title="% de puntos obtenidos sobre el máximo"),
-                   yaxis=dict(autorange="reversed"))
+    fig = go.Figure([
+        # Pista de fondo al 100% para leer la proporción de un vistazo
+        go.Bar(x=[100] * 3, y=etiquetas, orientation="h", marker_color=GRID, hoverinfo="skip", width=0.55),
+        go.Bar(x=valores, y=etiquetas, orientation="h", marker_color=colores, width=0.55,
+               hovertemplate="%{y}: %{x:.1f}% del máximo<extra></extra>", **_bar_text(valores, "%")),
+    ])
+    return _layout(fig, horizontal=True, barmode="overlay",
+                   xaxis=dict(range=[0, 115]), yaxis=dict(autorange="reversed", tickfont=dict(size=13, color=TEXT)))
 
 
 def score_por_prioridad(df):
     s = df.groupby(df[COL_PRIORIDAD].fillna("SIN PRIORIDAD"))["score_total"].mean().sort_index().round(1)
-    fig = go.Figure(go.Bar(x=s.index, y=s.values, marker_color=ROSA, text=s.values, textposition="outside",
-                           hovertemplate="%{x}: %{y:.1f} pts<extra></extra>"))
-    return _layout(fig, yaxis=dict(range=[0, 105], title="Score promedio"))
+    fig = go.Figure(go.Bar(x=s.index, y=s.values, marker_color=ROSA, marker_line_width=0,
+                           hovertemplate="%{x}: %{y:.1f} pts<extra></extra>", **_bar_text(list(s.values))))
+    return _layout(fig, yaxis=dict(title="Score promedio", range=[0, 115]))
 
 
 def score_por_producto(df):
     s = (df.groupby(df["ClosureProductCategoryTier1"].fillna("SIN DATO"))["score_total"]
-         .mean().sort_values(ascending=False).round(1))
-    fig = go.Figure(go.Bar(x=s.index, y=s.values, marker_color=ROSA, text=s.values, textposition="outside",
-                           hovertemplate="%{x}: %{y:.1f} pts<extra></extra>"))
-    return _layout(fig, yaxis=dict(range=[0, 105], title="Score promedio"))
+         .mean().sort_values(ascending=True).round(1))
+    fig = go.Figure(go.Bar(x=s.values, y=s.index, orientation="h", marker_color=ROSA, width=0.6,
+                           hovertemplate="%{y}: %{x:.1f} pts<extra></extra>", **_bar_text(list(s.values), " pts")))
+    return _layout(fig, horizontal=True, xaxis=dict(range=[0, 120]))
 
 
 def score_por_grupo(df):
     top = _top_grupos(df)
     s = df[_grupo(df).isin(top)].groupby(_grupo(df))["score_total"].mean().sort_values().round(1)
-    fig = go.Figure(go.Bar(x=s.values, y=s.index, orientation="h", marker_color=ROSA,
-                           text=s.values, textposition="outside", hovertemplate="%{y}: %{x:.1f} pts<extra></extra>"))
-    return _layout(fig, xaxis=dict(range=[0, 105], title="Score promedio"), margin=dict(l=200, r=16, t=16, b=40))
+    fig = go.Figure(go.Bar(x=s.values, y=s.index, orientation="h", marker_color=ROSA, width=0.6,
+                           hovertemplate="%{y}: %{x:.1f} pts<extra></extra>", **_bar_text(list(s.values), " pts")))
+    return _layout(fig, horizontal=True, xaxis=dict(range=[0, 120]))
 
 
 def tickets_por_prioridad(df):
     counts = df[COL_PRIORIDAD].fillna("SIN PRIORIDAD").value_counts().sort_index()
-    colores = list(reversed(SEQ[1:]))[: len(counts)] + [NEUTRO] * max(0, len(counts) - 4)
-    fig = go.Figure(go.Pie(labels=counts.index, values=counts.values, hole=0.5, sort=False,
-                           marker=dict(colors=colores, line=dict(color="#FFFFFF", width=2)),
-                           textinfo="percent", hovertemplate="%{label}: %{value:,} tickets<extra></extra>"))
-    return _layout(fig, showlegend=True, legend=dict(orientation="v"))
+    colores = ["#4A0030", "#8B005C", "#E10098", "#F7A8CE"][: len(counts)] + [NEUTRO] * max(0, len(counts) - 4)
+    total = int(counts.sum())
+    fig = go.Figure(go.Pie(
+        labels=counts.index, values=counts.values, hole=0.62, sort=False, direction="clockwise",
+        marker=dict(colors=colores, line=dict(color="#FFFFFF", width=3)),
+        texttemplate="%{percent:.1%}", textfont=dict(size=12), insidetextfont=dict(color="#FFFFFF"),
+        hovertemplate="%{label}: %{value:,} tickets (%{percent})<extra></extra>",
+    ))
+    return _layout(fig, showlegend=True,
+                   legend=dict(orientation="v", x=1, xanchor="left", y=0.5, yanchor="middle", font=dict(size=12)),
+                   annotations=[dict(text=f"<b>{total:,}</b><br><span style='font-size:12px;color:{AXIS_TEXT}'>tickets</span>",
+                                     showarrow=False, font=dict(size=22, color=TEXT), x=0.5, y=0.5)])
 
 
 def heatmap_grupo_dimension(df):
@@ -123,13 +162,15 @@ def heatmap_grupo_dimension(df):
         z.append([round(gdf[c].mean() / m * 100, 1) for c, (_, _, m) in DIMENSIONES.items()])
     cols = [label for label, _, _ in DIMENSIONES.values()]
     fig = go.Figure(go.Heatmap(
-        z=z, x=cols, y=filas, zmin=0, zmax=100,
+        z=z, x=cols, y=filas, zmin=0, zmax=100, xgap=4, ygap=4,
         colorscale=[[i / (len(SEQ) - 1), c] for i, c in enumerate(SEQ)],
-        text=[[f"{v:.0f}%" for v in fila] for fila in z], texttemplate="%{text}",
-        colorbar=dict(title="%", ticksuffix="%"),
+        text=[[f"{v:.0f}%" for v in fila] for fila in z], texttemplate="%{text}", textfont=dict(size=13),
+        colorbar=dict(thickness=10, outlinewidth=0, ticksuffix="%", tickfont=dict(size=11, color=AXIS_TEXT), len=0.8),
         hovertemplate="%{y} · %{x}: %{z:.1f}%<extra></extra>",
     ))
-    return _layout(fig, margin=dict(l=200, r=16, t=16, b=40))
+    return _layout(fig, height=ALTO_ANCHO, horizontal=True,
+                   xaxis=dict(side="top", showticklabels=True, tickfont=dict(size=13, color=TEXT)),
+                   yaxis=dict(autorange="reversed"))
 
 
 def aw_por_grupo(df):
@@ -138,13 +179,17 @@ def aw_por_grupo(df):
     tabla = pd.crosstab(_grupo(sub), sub["aw_valido"]).reindex(columns=[True, False], fill_value=0)
     tabla = tabla.loc[tabla.sum(axis=1).sort_values().index]
     fig = go.Figure([
-        go.Bar(name="AW con contenido", y=tabla.index, x=tabla[True], orientation="h", marker_color=PRIMARY,
+        go.Bar(name="AW con contenido", y=tabla.index, x=tabla[True], orientation="h", marker_color=PRIMARY, width=0.6,
                hovertemplate="%{y}: %{x:,} con AW<extra></extra>"),
-        go.Bar(name="AW vacío / inválido", y=tabla.index, x=tabla[False], orientation="h", marker_color=NEUTRO,
+        go.Bar(name="AW vacío / inválido", y=tabla.index, x=tabla[False], orientation="h", marker_color=NEUTRO, width=0.6,
                hovertemplate="%{y}: %{x:,} sin AW<extra></extra>"),
     ])
-    return _layout(fig, barmode="stack", showlegend=True, legend=dict(orientation="h", y=-0.15),
-                   xaxis_title="Tickets", margin=dict(l=200, r=16, t=16, b=40))
+    fig = _layout(fig, height=ALTO_ANCHO, barmode="stack", showlegend=True,
+                  legend=dict(orientation="h", x=0, y=1.02, yanchor="bottom", font=dict(size=12), traceorder="normal"),
+                  margin=dict(l=8, r=24, t=36, b=8))
+    fig["layout"]["xaxis"].update(showgrid=True, gridcolor=GRID, griddash="dot", showticklabels=True)
+    fig["layout"]["yaxis"]["showgrid"] = False
+    return fig
 
 
 def evolucion_temporal(df):
@@ -153,10 +198,16 @@ def evolucion_temporal(df):
         return None
     s = fechas.groupby(fechas[COL_LAST_RESOLVED].dt.to_period("M"))["score_total"].mean().round(1)
     meses = [p.strftime("%Y-%m") for p in s.index]
-    fig = go.Figure(go.Scatter(x=meses, y=s.values, mode="lines+markers", line=dict(color=ROSA, width=2.5),
-                               marker=dict(size=8, color="#FFFFFF", line=dict(color=ROSA, width=2)),
-                               hovertemplate="%{x}: %{y:.1f} pts<extra></extra>"))
-    return _layout(fig, yaxis=dict(range=[0, 105], title="Score promedio"), xaxis=dict(type="category"))
+    fig = go.Figure(go.Scatter(
+        # Línea recta entre puntos: el suavizado (spline) inventa picos que no existen en los datos
+        x=meses, y=s.values, mode="lines+markers+text", line=dict(color=ROSA, width=3),
+        fill="tozeroy", fillcolor="rgba(225, 0, 152, 0.08)",
+        marker=dict(size=9, color="#FFFFFF", line=dict(color=ROSA, width=2.5)),
+        text=[f"{v:.1f}" for v in s.values], textposition="top center", textfont=dict(size=12, color=TEXT),
+        cliponaxis=False, hovertemplate="%{x}: %{y:.1f} pts<extra></extra>",
+    ))
+    return _layout(fig, height=ALTO_ANCHO, yaxis=dict(title="Score promedio", range=[0, 110]),
+                   xaxis=dict(type="category", range=[-0.4, len(meses) - 0.6]))  # aire en los extremos
 
 
 def top10_peores(df) -> list[dict]:
