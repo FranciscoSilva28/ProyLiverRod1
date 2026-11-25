@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 class="font-display text-headline-lg">Análisis de documentación de tickets</h1>
+<p class="text-body-md text-on-surface-variant">Carga el Excel de tickets para evaluar la calidad de su documentación.</p>
+
+<section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg mt-gutter-lg">
+  <div class="lg:col-span-4">
+    {# Columna izquierda: carga, Analizar, progreso, descargas, KPIs — pendiente #}
+  </div>
+  <div class="lg:col-span-8">
+    {# Columna derecha: dashboards Plotly — pendiente #}
+  </div>
+</section>
+{% endblock %}
+
+{% block drawer %}
+  {% include "partials/chat_drawer.html" %}
+{% endblock %}

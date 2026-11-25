@@ -1,0 +1,10 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Compilar con el ejecutable standalone de Tailwind:
+   tailwindcss -i app/static/css/input.css -o app/static/css/output.css --minify */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

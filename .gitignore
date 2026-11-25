@@ -1,0 +1,15 @@
+.env
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Datos reales de tickets — nunca al repositorio
+*.xlsx
+*.xls
+*.parquet
+data/
+
+# CSS compilado
+app/static/css/output.css
