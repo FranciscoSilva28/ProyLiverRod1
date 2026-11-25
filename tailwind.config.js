@@ -71,6 +71,26 @@ module.exports = {
         "label-sm": ["11px", { lineHeight: "16px", letterSpacing: "0.4px", fontWeight: "600" }],
         "mono-sm": ["12px", { lineHeight: "18px", fontWeight: "500" }],
       },
+      keyframes: {
+        "fade-up": { "0%": { opacity: "0", transform: "translateY(12px)" }, "100%": { opacity: "1", transform: "translateY(0)" } },
+        stripes: { "0%": { backgroundPosition: "0 0" }, "100%": { backgroundPosition: "24px 0" } },
+        "pulse-dot": { "0%, 100%": { opacity: "1" }, "50%": { opacity: "0.35" } },
+      },
+      animation: {
+        "fade-up": "fade-up 400ms cubic-bezier(0.2, 0, 0, 1) both",
+        stripes: "stripes 800ms linear infinite",
+        "pulse-dot": "pulse-dot 1.2s ease-in-out infinite",
+      },
+      backgroundImage: {
+        "hero-liverpool": "linear-gradient(120deg, #E10098 0%, #B50079 55%, #8B005C 100%)",
+        // Patrón clásico de 24×24px: se repite sin saltos al animar 24px
+        "progress-stripes": "linear-gradient(45deg, rgba(255,255,255,0.22) 25%, transparent 25%, transparent 50%, rgba(255,255,255,0.22) 50%, rgba(255,255,255,0.22) 75%, transparent 75%, transparent)",
+      },
+      boxShadow: {
+        card: "0 1px 2px rgba(26, 22, 24, 0.04)",
+        "card-hover": "0 8px 24px rgba(26, 22, 24, 0.08)",
+        drawer: "0 12px 32px rgba(26, 22, 24, 0.10)",
+      },
       transitionDuration: { "state-change": "120ms", "drawer-enter": "250ms", "drawer-exit": "180ms" },
       transitionTimingFunction: {
         "state-change": "ease-out",

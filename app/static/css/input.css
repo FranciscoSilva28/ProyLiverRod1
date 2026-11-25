@@ -3,8 +3,29 @@
 @tailwind utilities;
 
 /* Compilar con el ejecutable standalone de Tailwind:
-   tailwindcss -i app/static/css/input.css -o app/static/css/output.css --minify */
+   tools\tailwindcss.exe -c tailwind.config.js -i app/static/css/input.css -o app/static/css/output.css --minify */
+
+@layer components {
+  .card {
+    @apply bg-surface border border-outline-variant rounded-md p-gutter-lg shadow-card
+           transition-[box-shadow,transform] duration-state-change ease-state-change;
+  }
+  .card-hover {
+    @apply hover:shadow-card-hover hover:-translate-y-0.5;
+  }
+  .icon-chip {
+    @apply inline-flex items-center justify-center w-9 h-9 shrink-0 rounded bg-primary-container text-primary;
+  }
+}
+
+.material-symbols-outlined {
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  line-height: 1;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; animation: none !important; }
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+  }
 }

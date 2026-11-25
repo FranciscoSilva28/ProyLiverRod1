@@ -169,8 +169,14 @@ Fonts should be self-hosted under `static/fonts/` in case the corporate network 
 
 ## Layout & Spacing
 
-- **Navbar:** full-width, sticky, `64px` high, Rosa Liverpool background.
-  Left: Liverpool logo. Right: **"Abrir chat"** button (disabled until the analysis finishes).
+- **Navbar:** full-width, sticky, `72px` high, Rosa Liverpool background.
+  Left: **white transparent wordmark** (`static/img/logo-liverpool-blanco.png`, `40px` high — never a logo
+  with its own pink background, its pink never matches the navbar exactly), divider and "Analizador de Tickets".
+  Right: **"Abrir chat"** pill button (disabled until the analysis finishes).
+- **Hero:** gradient band (`#E10098 → #B50079 → #8B005C`, 120°) with decorative stripes echoing the
+  Liverpool isotype at 12% opacity, title, intro, 3-step chips and the 3 KPI tiles (translucent white).
+  The main content overlaps the hero by `56px` for depth.
+- **Page background:** `surface-container-low` (`#F8F9FA`) so white cards stand out. Footer in white.
 - **Main area:** max width `1280px`, `24px` page margin, two columns on desktop (`≥ 1024px`):
   - **Left — Acciones** (`4/12`): upload card (dropzone, "Analizar", progress bar, download buttons)
     and the KPI summary.
@@ -200,9 +206,14 @@ layout:
 
 ## Elevation & Depth
 
-Hierarchy relies on **low-contrast outlines** (`1px solid outline-variant`) on white, plus subtle
-surface shifts (`surface-container-low`) for the dropzone and chart wells. Static cards have no
-shadow. Only the chat drawer uses an ambient shadow: `0 12px 32px rgba(26, 22, 24, 0.10)`.
+Hierarchy relies on **low-contrast outlines** (`1px solid outline-variant`) plus soft shadows:
+
+- `card`: `0 1px 2px rgba(26, 22, 24, 0.04)` at rest.
+- `card-hover`: `0 8px 24px rgba(26, 22, 24, 0.08)` + `-2px` lift on hover (chart cards only).
+- `drawer`: `0 12px 32px rgba(26, 22, 24, 0.10)` for the chat drawer.
+
+Card headers carry an **icon chip** (`36px`, `primary-container` background, `primary` icon);
+the Top 10 table uses the error variant.
 
 ## Shapes
 
@@ -222,8 +233,14 @@ rounded:
 ## Motion & Micro-interaction
 
 Button hovers and dropzone drag-over respond in `120ms`. The chat drawer enters in `250ms` with a
-decelerating curve and exits in `180ms`. With `prefers-reduced-motion: reduce`, transitions are
-removed.
+decelerating curve and exits in `180ms`. Additional moments of life:
+
+- **Fade-up** (`400ms`): hero, left cards and each chart on load, staggered `70ms` per chart.
+- **KPI count-up** (`700ms`, ease-out cubic) when results load.
+- **Progress bar**: animated diagonal stripes while processing; status pill dot pulses.
+
+With `prefers-reduced-motion: reduce`, all transitions and animations are removed (KPIs render the
+final value directly).
 
 ```yaml
 motion:

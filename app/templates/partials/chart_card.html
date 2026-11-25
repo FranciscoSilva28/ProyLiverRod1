@@ -1,13 +1,16 @@
-{# Uso: {% with id="x", titulo="...", subtitulo="...", ancho=False %}{% include "partials/chart_card.html" %}{% endwith %} #}
-<article class="bg-surface border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md {{ 'md:col-span-2' if ancho }}">
-  <header>
-    <h2 class="text-title-md">{{ titulo }}</h2>
-    <p class="text-body-sm text-on-surface-variant">{{ subtitulo }}</p>
+{# Variables: id, titulo, subtitulo, icono, ancho (bool) #}
+<article class="card card-hover flex flex-col gap-gutter-md {{ 'md:col-span-2' if ancho }}">
+  <header class="flex items-start gap-gutter-md">
+    <span class="icon-chip"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">{{ icono }}</span></span>
+    <div>
+      <h2 class="text-title-md">{{ titulo }}</h2>
+      <p class="text-body-sm text-on-surface-variant">{{ subtitulo }}</p>
+    </div>
   </header>
-  <div id="chart-{{ id }}" class="chart-slot min-h-[280px] flex items-center justify-center">
-    <p class="chart-placeholder text-body-sm text-on-surface-variant flex items-center gap-gutter-sm">
-      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bar_chart</span>
-      Las gráficas aparecerán al terminar el análisis
+  <div id="chart-{{ id }}" class="chart-slot min-h-[280px] flex items-center justify-center rounded bg-surface-container-low">
+    <p class="chart-placeholder text-body-sm text-on-surface-variant flex flex-col items-center gap-gutter-sm text-center px-gutter-md">
+      <span class="material-symbols-outlined text-[32px] text-outline" aria-hidden="true">{{ icono }}</span>
+      <span class="placeholder-text">Las gráficas aparecerán al terminar el análisis</span>
     </p>
   </div>
 </article>

@@ -27,11 +27,14 @@
     completo: ["Análisis completo", "bg-success-container text-on-success-container"],
     error: ["Error", "bg-error-container text-on-error-container"],
   };
+  const PILL_BASE = "inline-flex items-center gap-gutter-xs px-gutter-sm py-[2px] rounded-full text-label-sm whitespace-nowrap ";
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function setState(state) {
     const [text, cls] = PILL[state];
-    els.statusPill.textContent = text;
-    els.statusPill.className = "px-gutter-sm py-[2px] rounded-full text-label-sm " + cls;
+    $("status-text").textContent = text;
+    els.statusPill.className = PILL_BASE + cls;
+    $("status-dot").classList.toggle("animate-pulse-dot", state === "procesando");
 
     const processing = state === "procesando";
     els.analyzeBtn.disabled = !selectedFile || processing;
@@ -136,33 +139,57 @@
     if (!res.ok) return false;
     const data = await res.json();
 
-    $("kpi-tickets").textContent = fmt(data.kpis.tickets);
-    $("kpi-score").textContent = fmt(data.kpis.score_promedio, 1);
-    $("kpi-aw").textContent = fmt(data.kpis.pct_aw_vacio, 1) + "%";
+    countUp($("kpi-tickets"), data.kpis.tickets, 0);
+    countUp($("kpi-score"), data.kpis.score_promedio, 1);
+    countUp($("kpi-aw"), data.kpis.pct_aw_vacio, 1, "%");
     els.noAiBanner.classList.toggle("hidden", data.modo_ia);
     els.noAiBanner.classList.toggle("flex", !data.modo_ia);
 
-    for (const [id, fig] of Object.entries(data.charts)) {
+    Object.entries(data.charts).forEach(([id, fig], i) => {
       const slot = $("chart-" + id);
-      if (!slot) continue;
+      if (!slot) return;
       if (!fig) {
-        slot.querySelector(".chart-placeholder").lastChild.textContent = " Sin datos suficientes para esta gráfica";
-        continue;
+        slot.querySelector(".placeholder-text").textContent = "Sin datos suficientes para esta gráfica";
+        return;
       }
       slot.replaceChildren();
-      slot.classList.remove("flex", "items-center", "justify-center");
+      slot.classList.remove("flex", "items-center", "justify-center", "bg-surface-container-low");
+      slot.classList.add("animate-fade-up");
+      slot.style.animationDelay = i * 70 + "ms";
       Plotly.react(slot, fig.data, fig.layout, PLOTLY_CONFIG);
-    }
+    });
     renderTable(data.tabla);
     setResultsEnabled(true);
     setState("completo");
     return true;
   }
 
+  function countUp(el, target, decimals, suffix = "") {
+    if (reducedMotion) { el.textContent = fmt(target, decimals) + suffix; return; }
+    const duration = 700;
+    const start = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      el.textContent = fmt(target * eased, decimals) + suffix;
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
   function cell(text, cls = "") {
     const td = document.createElement("td");
-    td.className = "py-gutter-sm pr-gutter-md align-top " + cls;
+    td.className = "py-gutter-sm px-gutter-sm align-top " + cls;
     td.textContent = text;
+    return td;
+  }
+
+  function scoreBadge(score) {
+    const td = cell("", "text-right whitespace-nowrap");
+    const span = document.createElement("span");
+    span.className = "inline-block px-gutter-sm py-[2px] rounded-full bg-primary-container text-on-primary-container text-label-sm tabular-nums";
+    span.textContent = score + " pts";
+    td.append(span);
     return td;
   }
 
@@ -171,10 +198,10 @@
     body.replaceChildren();
     for (const r of rows) {
       const tr = document.createElement("tr");
-      tr.className = "border-b border-outline-variant";
+      tr.className = "border-b border-outline-variant hover:bg-surface-container-high transition-colors duration-state-change";
       tr.append(cell(r.incident, "font-mono text-mono-sm whitespace-nowrap"), cell(r.prioridad, "whitespace-nowrap"),
-                cell(r.grupo), cell(r.score + " pts", "text-right tabular-nums whitespace-nowrap"));
-      const just = cell("", "pr-0 cursor-pointer");
+                cell(r.grupo), scoreBadge(r.score));
+      const just = cell("", "cursor-pointer");
       const box = document.createElement("div");
       box.className = "line-clamp-2";
       box.title = "Clic para ver completo";

@@ -12,11 +12,18 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/output.css') }}">
   {% block head %}{% endblock %}
 </head>
-<body class="min-h-screen bg-surface text-on-surface font-body antialiased">
+<body class="min-h-screen flex flex-col bg-surface-container-low text-on-surface font-body antialiased">
   {% include "partials/navbar.html" %}
-  <main class="max-w-[1280px] mx-auto px-page-margin py-gutter-lg">
+  {% block hero %}{% endblock %}
+  <main class="flex-1 w-full max-w-[1280px] mx-auto px-page-margin pb-section">
     {% block content %}{% endblock %}
   </main>
+  <footer class="border-t border-outline-variant bg-surface">
+    <div class="max-w-[1280px] mx-auto px-page-margin py-gutter-md flex flex-wrap items-center justify-between gap-gutter-sm text-body-sm text-on-surface-variant">
+      <span>Liverpool · Soporte TI</span>
+      <span>Evaluación según el estándar de Gestión de Atención de Incidentes</span>
+    </div>
+  </footer>
   {% block drawer %}{% endblock %}
   {% block scripts %}{% endblock %}
 </body>

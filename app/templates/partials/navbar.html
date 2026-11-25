@@ -1,16 +1,17 @@
-<header class="sticky top-0 z-30 bg-rosa-liverpool text-on-rosa-liverpool">
-  <div class="max-w-[1280px] mx-auto px-page-margin h-16 flex items-center justify-between gap-gutter-md">
-    <div class="flex items-center gap-gutter-md">
-      <img src="{{ url_for('static', filename='img/logo-liverpool.png') }}" alt="Liverpool" class="h-11 w-11 object-contain rounded">
-      <span class="hidden sm:inline font-headline text-headline-md">Analizador de Tickets</span>
-    </div>
+<header class="sticky top-0 z-30 bg-rosa-liverpool text-on-rosa-liverpool shadow-[0_1px_0_rgba(255,255,255,0.15)]">
+  <div class="max-w-[1280px] mx-auto px-page-margin h-[72px] flex items-center justify-between gap-gutter-md">
+    <a href="{{ url_for('main.index') }}" class="flex items-center gap-gutter-md rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-rosa-liverpool">
+      <img src="{{ url_for('static', filename='img/logo-liverpool-blanco.png') }}" alt="Liverpool" class="h-10 w-auto">
+      <span class="hidden md:block h-8 w-px bg-on-rosa-liverpool/40" aria-hidden="true"></span>
+      <span class="hidden md:block font-headline text-headline-md leading-tight">Analizador<br class="lg:hidden"> de Tickets</span>
+    </a>
     <button id="open-chat-btn" type="button" disabled title="Disponible al terminar el análisis"
-            class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-surface text-primary text-label-lg
-                   hover:bg-primary-container transition-colors duration-state-change ease-state-change
-                   focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-rosa-liverpool
+            class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-full bg-surface text-primary text-label-lg
+                   shadow-card hover:bg-primary-container transition-colors duration-state-change ease-state-change
+                   focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-rosa-liverpool focus-visible:ring-offset-2 focus-visible:ring-offset-rosa-liverpool
                    disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-surface">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">smart_toy</span>
-      Abrir chat
+      <span class="hidden sm:inline">Abrir chat</span>
     </button>
   </div>
 </header>

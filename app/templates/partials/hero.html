@@ -1,0 +1,41 @@
+<section class="relative overflow-hidden bg-hero-liverpool text-on-rosa-liverpool">
+  {# Líneas decorativas inspiradas en el isotipo de Liverpool #}
+  <svg class="pointer-events-none absolute -right-16 -top-10 h-[420px] w-[420px] opacity-[0.12]" viewBox="0 0 200 200" fill="none" aria-hidden="true">
+    {% for i in range(5) %}
+    <path d="M{{ 10 + i * 14 }} 10 V{{ 150 - i * 14 }} a{{ 40 - i * 6 }} {{ 40 - i * 6 }} 0 0 0 {{ 40 - i * 6 }} {{ 40 - i * 6 }} H190"
+          stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"/>
+    {% endfor %}
+  </svg>
+
+  <div class="relative max-w-[1280px] mx-auto px-page-margin pt-section pb-[88px] grid gap-gutter-xl lg:grid-cols-12 items-end">
+    <div class="lg:col-span-7 flex flex-col gap-gutter-md animate-fade-up">
+      <span class="inline-flex w-fit items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-on-rosa-liverpool/15 text-label-sm uppercase">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">fact_check</span>
+        Calidad de documentación · Soporte TI
+      </span>
+      <h1 class="font-display text-display-md-mobile lg:text-display-md">Análisis de documentación de tickets</h1>
+      <p class="text-body-md text-on-rosa-liverpool/85 max-w-xl">
+        Carga el Excel de tickets y evalúa cada nota de solución contra el estándar de Liverpool:
+        dispositivo, síntoma y solución.
+      </p>
+      <ol class="flex flex-wrap gap-gutter-sm text-label-lg">
+        {% for n, paso in [(1, "Carga el archivo"), (2, "Analiza"), (3, "Explora los resultados")] %}
+        <li class="inline-flex items-center gap-gutter-sm pr-gutter-md rounded-full bg-on-rosa-liverpool/10">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-on-rosa-liverpool text-primary text-label-sm">{{ n }}</span>
+          {{ paso }}
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+
+    <div class="lg:col-span-5 grid grid-cols-3 gap-gutter-sm animate-fade-up [animation-delay:120ms]">
+      {% for id, label, icon in [("kpi-tickets", "Tickets", "confirmation_number"), ("kpi-score", "Score promedio", "speed"), ("kpi-aw", "AW vacío", "edit_off")] %}
+      <div class="rounded-md bg-on-rosa-liverpool/10 border border-on-rosa-liverpool/20 backdrop-blur-sm p-gutter-md flex flex-col gap-gutter-xs">
+        <span class="material-symbols-outlined text-[22px] text-on-rosa-liverpool/80" aria-hidden="true">{{ icon }}</span>
+        <span id="{{ id }}" class="font-headline text-headline-lg tabular-nums">—</span>
+        <span class="text-label-sm uppercase text-on-rosa-liverpool/80">{{ label }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
