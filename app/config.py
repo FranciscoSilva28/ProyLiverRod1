@@ -18,6 +18,10 @@ class Config:
 
     # Sin GCP_PROJECT la app corre en "modo sin IA": Síntoma/Solución/Dispositivo-AW = 0
     GEMINI_ENABLED = bool(GCP_PROJECT)
+    GEMINI_TEMPERATURE = float(os.environ.get("GEMINI_TEMPERATURE", "0"))
+    GEMINI_MAX_OUTPUT_TOKENS = int(os.environ.get("GEMINI_MAX_OUTPUT_TOKENS", "8192"))
+    CHAT_MAX_TOOL_ROUNDS = int(os.environ.get("CHAT_MAX_TOOL_ROUNDS", "6"))
+    CHAT_MAX_HISTORY = int(os.environ.get("CHAT_MAX_HISTORY", "10"))  # mensajes previos enviados al modelo
 
     # Cloud Storage (estado de sesión: .parquet por session_id)
     GCS_BUCKET = os.environ.get("GCS_BUCKET", "")

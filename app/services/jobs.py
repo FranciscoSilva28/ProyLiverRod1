@@ -6,6 +6,7 @@ una sola instancia. Con varias instancias habrá que persistirlo en Cloud Storag
 
 import logging
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -23,7 +24,7 @@ from app.core.schemas import EvaluacionTicket
 from app.services import evaluator, storage
 from app.services.cleaning import clean
 from app.services.excel_reader import InvalidInputFile, read_tickets
-from app.services.scoring import apply_ai_results, compute_totals, score_dispositivo_tiers
+from app.services.scoring import MissingEvaluations, apply_ai_results, compute_totals, score_dispositivo_tiers
 
 log = logging.getLogger(__name__)
 
@@ -63,8 +64,11 @@ def _ticket_payload(row: pd.Series) -> dict:
     }
 
 
-def _evaluate_with_retries(batch: list[dict], fn, max_retries: int) -> list[EvaluacionTicket]:
-    """Evalúa un lote; reintenta solo los tickets que falten o el lote completo si falla."""
+def _evaluate_with_retries(batch: list[dict], fn, max_retries: int, sleep=time.sleep) -> list[EvaluacionTicket]:
+    """Evalúa un lote; reintenta solo los tickets que falten o el lote completo si falla.
+
+    Tras un error espera 2, 4, 8… s (máx. 30) para no agravar límites de cuota (429).
+    """
     pending = {t["incident_number"]: t for t in batch}
     results: list[EvaluacionTicket] = []
     for attempt in range(1, max_retries + 1):
@@ -72,6 +76,8 @@ def _evaluate_with_retries(batch: list[dict], fn, max_retries: int) -> list[Eval
             lote = fn(list(pending.values()))
         except Exception:
             log.exception("Fallo de lote (intento %s/%s)", attempt, max_retries)
+            if attempt < max_retries:
+                sleep(min(2 ** attempt, 30))
             continue
         for r in lote.resultados:
             if r.incident_number in pending:
@@ -105,9 +111,21 @@ def _run(app: Flask, session_id: str, source_path: Path) -> None:
                     _add_processed(session_id, futures[fut])
 
             _set(session_id, estado="generando", mensaje="Generando resultados…")
-            df = compute_totals(apply_ai_results(df, resultados))
+            try:
+                df = apply_ai_results(df, resultados)
+                no_evaluados = 0
+            except MissingEvaluations as e:
+                # No detener 66k tickets por unos cuantos: quedan en 0 con justificación explícita
+                log.warning("%s tickets sin evaluación tras reintentos", len(e.incident_numbers))
+                resultados += [evaluator.placeholder(i, evaluator.JUSTIFICACION_ERROR_IA) for i in e.incident_numbers]
+                df = apply_ai_results(df, resultados)
+                no_evaluados = len(e.incident_numbers)
+            df = compute_totals(df)
             storage.save_dataframe(session_id, df)
-            _set(session_id, estado="completo", mensaje="Análisis completo")
+            mensaje = "Análisis completo"
+            if no_evaluados:
+                mensaje += f" · {no_evaluados:,} tickets no se pudieron evaluar con IA"
+            _set(session_id, estado="completo", mensaje=mensaje, no_evaluados=no_evaluados)
         except InvalidInputFile as e:
             _set(session_id, estado="error", mensaje=str(e))
         except Exception:

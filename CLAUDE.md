@@ -462,7 +462,11 @@ Las gráficas son **100% Python/pandas** — Gemini no participa en su generaci�
 | Output secundario                 | PDF (pendiente de plantilla del líder)                             |
 | Chat IA                           | Solo disponible tras procesar el Excel                             |
 | Chat IA — scope                   | Solo responde sobre datos del Excel procesado                      |
-| Chat IA — implementación          | google-genai + function calling + pydantic structured outputs      |
+| Chat IA — implementación          | google-genai + function calling (`mode=ANY`); la respuesta final llega por la herramienta `responder(fuera_de_scope, respuesta)` y se valida con `RespuestaChat` |
+| Chat IA — filtros                 | Estructurados (columna, operador, valor) con lista blanca; nunca `eval`/`df.query` |
+| Tickets que Gemini no evalúa      | Tras `MAX_RETRIES` (con espera exponencial) quedan en 0 con justificación "No se pudo evaluar con IA…"; el análisis no se detiene y se reporta el conteo |
+| Dispositivo en AW (provisional)   | Basta una referencia reconocible al equipo/componente; no tiene que coincidir textual con AP/AQ/AR (⚠️ pendiente #7) |
+| Cloud Storage                     | Se activa con `GCS_BUCKET`; sin él, disco local. Configurar regla de ciclo de vida para borrar `sessions/` |
 | Chat IA — alternativas descartadas| Vertex AI Search (RAG) y BigQuery — innecesariamente complejos     |
 | Librería de gráficas              | Plotly — interactivo en navegador, descarga PNG integrada          |
 | Generación de gráficas            | 100% Python/pandas — Gemini no participa                           |
