@@ -15,7 +15,7 @@ def df():
         ],
         {"INC1": ev("INC1", True, True, True), "INC3": ev("INC3", True, False, True)},
     )
-    # scores: INC1 = 20+30+50 = 100 · INC2 = 15 · INC3 = 20+0+50 = 70
+    # scores: INC1 = 20+30+50 = 100 · INC2 = 15+15+0 = 30 · INC3 = 20+15+50 = 85 (AF/AG/AH suman 15)
 
 
 def test_contar_sin_filtros_y_con_filtros(df):
@@ -44,7 +44,7 @@ def test_filtros_invalidos_devuelven_error(df, filtro, mensaje):
 
 def test_promedio_por(df):
     r = t.promedio_por(df, columna="AssignedGroup")
-    assert r["grupos"] == [{"valor": "ATS LIV", "promedio": 57.5, "tickets": 2}, {"valor": "PVD", "promedio": 70.0, "tickets": 1}]
+    assert r["grupos"] == [{"valor": "ATS LIV", "promedio": 65.0, "tickets": 2}, {"valor": "PVD", "promedio": 85.0, "tickets": 1}]
     assert "error" in t.promedio_por(df, columna="score_total")
     assert "error" in t.promedio_por(df, columna="AssignedGroup", metrica="RESOLUCION")
 
@@ -57,7 +57,7 @@ def test_top_tickets_orden_y_limite(df):
 
 def test_detalle_ticket(df):
     r = t.detalle_ticket(df, incident_number=" inc3 ")
-    assert r["score_total"] == 70 and r["ClosureProductCategoryTier3"] == "TERMINAL POS 4690"
+    assert r["score_total"] == 85 and r["ClosureProductCategoryTier3"] == "TERMINAL POS 4690"
     assert "error" in t.detalle_ticket(df, incident_number="INC404")
 
 
@@ -67,5 +67,5 @@ def test_argumentos_inesperados_no_rompen(df):
 
 def test_resumen(df):
     r = t.resumen(df)
-    assert r["tickets"] == 3 and r["score_promedio"] == 61.7
+    assert r["tickets"] == 3 and r["score_promedio"] == 71.7
     assert "ATS LIV" in r["valores_frecuentes"]["AssignedGroup"]

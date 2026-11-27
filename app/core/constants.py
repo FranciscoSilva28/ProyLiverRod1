@@ -6,11 +6,11 @@ Las columnas se leen SIEMPRE por nombre de encabezado, nunca por índice.
 # --- Columnas de entrada -------------------------------------------------------
 
 COL_INCIDENT = "IncidentNumber"
-COL_SUMMARY = "Summary"  # ⚠️ uso por definir (pendiente #8)
+COL_SUMMARY = "Summary"  # uso por definir (pendiente #8)
 COL_PRIORIDAD = "PRIORIDAD"
 COL_PRIORITY = "Priority"
 
-# Categorización al abrir (contexto para Síntoma)
+# Categorización al abrir (fuentes 1-3 de Síntoma)
 COLS_CATEGORIZATION = ["CategorizationTier1", "CategorizationTier2", "CategorizationTier3"]  # AF/AG/AH
 
 # Resolución (contexto para Solución)
@@ -55,13 +55,16 @@ FORMULA_PREFIX = "="
 # --- Scoring ----------------------------------------------------------------------
 
 PTS_DISPOSITIVO_POR_FUENTE = 5  # AP, AQ, AR, AW → máx. 20
-PTS_SINTOMA = 30
+PTS_SINTOMA_POR_TIER = 5        # AF, AG, AH (Python) → máx. 15
+PTS_SINTOMA_AW = 15             # AW describe el síntoma (Gemini)
+PTS_SINTOMA = PTS_SINTOMA_POR_TIER * 3 + PTS_SINTOMA_AW  # 30
 PTS_SOLUCION = 50
 
 JUSTIFICACION_AW_VACIO = "AW sin contenido válido"
 
-# Nombres cortos de AP/AQ/AR para la justificación de Dispositivo
+# Nombres cortos de los Tiers para las justificaciones
 CLOSURE_SHORT_NAMES = dict(zip(COLS_CLOSURE_PRODUCT, ["AP", "AQ", "AR"]))
+CATEGORIZATION_SHORT_NAMES = dict(zip(COLS_CATEGORIZATION, ["AF", "AG", "AH"]))
 
 # --- Excel de salida (orden exacto) ------------------------------------------------
 

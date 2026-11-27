@@ -9,7 +9,7 @@ from app.core.constants import COLS_TO_READ
 from app.core.schemas import EvaluacionTicket
 from app.services import storage
 from app.services.cleaning import clean
-from app.services.scoring import apply_ai_results, compute_totals, score_dispositivo_tiers
+from app.services.scoring import apply_ai_results, compute_totals, score_tiers
 
 
 @pytest.fixture
@@ -41,7 +41,7 @@ def scored_df(rows: list[dict], evaluaciones: dict[str, EvaluacionTicket] | None
     """DataFrame final (como el .parquet) a partir de filas mínimas."""
     base = {c: "X" for c in COLS_TO_READ}
     base["LastResolvedDate"] = None
-    df = score_dispositivo_tiers(clean(pd.DataFrame([{**base, **r} for r in rows])))
+    df = score_tiers(clean(pd.DataFrame([{**base, **r} for r in rows])))
     evaluaciones = evaluaciones or {}
     res = [evaluaciones.get(i, ev(i, False, False, False)) for i in df.loc[df["aw_valido"], "IncidentNumber"]]
     return compute_totals(apply_ai_results(df, res))

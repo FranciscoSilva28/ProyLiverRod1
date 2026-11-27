@@ -4,12 +4,12 @@ from app.core.constants import COLS_TO_READ
 from app.services import charts
 from app.services.cleaning import clean
 from app.services.evaluator import evaluate_batch_stub
-from app.services.scoring import apply_ai_results, compute_totals, score_dispositivo_tiers
+from app.services.scoring import apply_ai_results, compute_totals, score_tiers
 
 
 def scored_df(rows: list[dict]) -> pd.DataFrame:
     base = {c: "X" for c in COLS_TO_READ}
-    df = score_dispositivo_tiers(clean(pd.DataFrame([{**base, **r} for r in rows])))
+    df = score_tiers(clean(pd.DataFrame([{**base, **r} for r in rows])))
     tickets = [{"incident_number": i} for i in df.loc[df["aw_valido"], "IncidentNumber"]]
     return compute_totals(apply_ai_results(df, evaluate_batch_stub(tickets).resultados))
 
@@ -22,8 +22,8 @@ def test_build_all_produces_every_chart():
          "LastResolvedDate": "06/07/2026, 12:05:22 PM", "ClosureProductCategoryTier1": "SIN DATOS"},
     ])
     data = charts.build_all(df)
-    # INC1: AP/AQ/AR válidos = 15 pts · INC2: AP inválido = 10 pts → promedio 12.5
-    assert data["kpis"] == {"tickets": 2, "score_promedio": 12.5, "pct_aw_vacio": 50.0}
+    # Tiers sin IA: INC1 = AP/AQ/AR 15 + AF/AG/AH 15 = 30 · INC2 = 10 + 15 = 25 → promedio 27.5
+    assert data["kpis"] == {"tickets": 2, "score_promedio": 27.5, "pct_aw_vacio": 50.0}
     assert all(fig is not None for fig in data["charts"].values())
     assert [r["incident"] for r in data["tabla"]] == ["INC2", "INC1"]  # INC2 tiene menor score (AP inválido)
 

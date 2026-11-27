@@ -63,7 +63,7 @@ def results():
     if df is None:
         return jsonify(error="No hay análisis disponible."), 404
     data = charts.build_all(df)
-    data["modo_ia"] = not (df["justificacion_sintoma"] == JUSTIFICACION_SIN_IA).any()
+    data["modo_ia"] = not (df["justificacion_solucion"] == JUSTIFICACION_SIN_IA).any()
     return jsonify(data)
 
 

@@ -4,7 +4,7 @@ import pytest
 from app.core.constants import COLS_TO_READ, JUSTIFICACION_AW_VACIO
 from app.core.schemas import EvaluacionTicket
 from app.services.cleaning import clean
-from app.services.scoring import MissingEvaluations, apply_ai_results, compute_totals, score_dispositivo_tiers
+from app.services.scoring import MissingEvaluations, apply_ai_results, compute_totals, score_tiers
 
 
 def make_df(rows: list[dict]) -> pd.DataFrame:
@@ -21,7 +21,7 @@ def ev(incident, disp=True, sint=True, sol=True) -> EvaluacionTicket:
 
 
 def run(df, resultados):
-    return compute_totals(apply_ai_results(score_dispositivo_tiers(df), resultados))
+    return compute_totals(apply_ai_results(score_tiers(df), resultados))
 
 
 def test_perfect_ticket_scores_100():
@@ -45,18 +45,37 @@ def test_sources_are_independent():
 def test_aw_invalid_gets_zero_without_gemini():
     df = make_df([{"IncidentNumber": "INC1", "RESOLUCION": "."}])
     row = run(df, []).iloc[0]
-    assert (row.score_dispositivo, row.score_sintoma, row.score_solucion) == (15, 0, 0)
-    assert row.justificacion_sintoma == JUSTIFICACION_AW_VACIO
+    assert (row.score_dispositivo, row.score_sintoma, row.score_solucion) == (15, 15, 0)
+    assert row.justificacion_sintoma == "AF/AG/AH: 3 de 3 válidos. AW: " + JUSTIFICACION_AW_VACIO
     assert row.justificacion_solucion == JUSTIFICACION_AW_VACIO
 
 
 def test_missing_ai_result_raises():
     df = make_df([{"IncidentNumber": "INC1", "RESOLUCION": "texto"}, {"IncidentNumber": "INC2", "RESOLUCION": "texto"}])
     with pytest.raises(MissingEvaluations) as exc:
-        apply_ai_results(score_dispositivo_tiers(df), [ev("INC1")])
+        apply_ai_results(score_tiers(df), [ev("INC1")])
     assert exc.value.incident_numbers == ["INC2"]
 
 
 def test_dispositivo_empty_when_ar_invalid():
     df = make_df([{"IncidentNumber": "INC1", "RESOLUCION": "texto", "ClosureProductCategoryTier3": "SIN DATOS"}])
     assert run(df, [ev("INC1")]).iloc[0].Dispositivo == ""
+
+
+def test_sintoma_tiers_score_independently_of_aw():
+    df = make_df([{
+        "IncidentNumber": "INC1", "RESOLUCION": "texto",
+        "CategorizationTier1": "FALLA", "CategorizationTier2": "SIN DATOS", "CategorizationTier3": None,
+    }])
+    row = run(df, [ev("INC1", disp=False, sint=True, sol=False)]).iloc[0]
+    assert row.score_sintoma == 5 + 15  # AF + AW
+    assert row.justificacion_sintoma == "AF/AG/AH: 1 de 3 válidos (sin dato: AG, AH). AW: s"
+
+
+def test_sintoma_without_tiers_only_aw_points():
+    df = make_df([{
+        "IncidentNumber": "INC1", "RESOLUCION": "texto",
+        "CategorizationTier1": None, "CategorizationTier2": None, "CategorizationTier3": None,
+    }])
+    assert run(df, [ev("INC1")]).iloc[0].score_sintoma == 15
+    assert run(df, [ev("INC1", sint=False)]).iloc[0].score_sintoma == 0

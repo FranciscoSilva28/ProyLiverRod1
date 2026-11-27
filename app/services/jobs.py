@@ -24,7 +24,7 @@ from app.core.schemas import EvaluacionTicket
 from app.services import evaluator, storage
 from app.services.cleaning import clean
 from app.services.excel_reader import InvalidInputFile, read_tickets
-from app.services.scoring import MissingEvaluations, apply_ai_results, compute_totals, score_dispositivo_tiers
+from app.services.scoring import MissingEvaluations, apply_ai_results, compute_totals, score_tiers
 
 log = logging.getLogger(__name__)
 
@@ -92,7 +92,7 @@ def _run(app: Flask, session_id: str, source_path: Path) -> None:
     with app.app_context():
         cfg = app.config
         try:
-            df = score_dispositivo_tiers(clean(read_tickets(source_path)))
+            df = score_tiers(clean(read_tickets(source_path)))
 
             to_eval = [_ticket_payload(r) for _, r in df[df["aw_valido"]].iterrows()]
             batch_size = cfg["BATCH_SIZE"]

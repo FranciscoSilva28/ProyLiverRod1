@@ -1,7 +1,7 @@
-"""Scoring determinista (Python): Dispositivo AP/AQ/AR, AW vacío y score_total.
+"""Scoring determinista (Python): Tiers de Dispositivo y Síntoma, AW vacío y score_total.
 
 Flujo:
-    df = score_dispositivo_tiers(clean(df))
+    df = score_tiers(clean(df))
     df = apply_ai_results(df, resultados)   # resultados de Gemini solo para aw_valido == True
     df = compute_totals(df)
 """
@@ -9,13 +9,16 @@ Flujo:
 import pandas as pd
 
 from app.core.constants import (
+    CATEGORIZATION_SHORT_NAMES,
     CLOSURE_SHORT_NAMES,
     COL_CI,
     COL_INCIDENT,
+    COLS_CATEGORIZATION,
     COLS_CLOSURE_PRODUCT,
     JUSTIFICACION_AW_VACIO,
     PTS_DISPOSITIVO_POR_FUENTE,
-    PTS_SINTOMA,
+    PTS_SINTOMA_AW,
+    PTS_SINTOMA_POR_TIER,
     PTS_SOLUCION,
 )
 from app.core.schemas import EvaluacionTicket
@@ -29,19 +32,28 @@ class MissingEvaluations(ValueError):
         super().__init__(f"Faltan evaluaciones para {len(incident_numbers)} tickets")
 
 
-def score_dispositivo_tiers(df: pd.DataFrame) -> pd.DataFrame:
-    """5 pts por cada fuente válida en AP, AQ, AR (fuentes 1-3). Requiere df limpio."""
+def score_tiers(df: pd.DataFrame) -> pd.DataFrame:
+    """Puntos por Tiers válidos (Python, sin IA). Requiere df limpio.
+
+    - Dispositivo: 5 pts por cada uno de AP, AQ, AR.
+    - Síntoma: 5 pts por cada uno de AF, AG, AH.
+    """
     df = df.copy()
-    valid = df[COLS_CLOSURE_PRODUCT].notna()
-    df["pts_dispositivo_tiers"] = valid.sum(axis=1) * PTS_DISPOSITIVO_POR_FUENTE
-    df["_tiers_texto"] = valid.apply(_describe_tiers, axis=1)
+    disp = df[COLS_CLOSURE_PRODUCT].notna()
+    df["pts_dispositivo_tiers"] = disp.sum(axis=1) * PTS_DISPOSITIVO_POR_FUENTE
+    df["_disp_texto"] = disp.apply(_describe, axis=1, args=(CLOSURE_SHORT_NAMES,))
+
+    sint = df[COLS_CATEGORIZATION].notna()
+    df["pts_sintoma_tiers"] = sint.sum(axis=1) * PTS_SINTOMA_POR_TIER
+    df["_sint_texto"] = sint.apply(_describe, axis=1, args=(CATEGORIZATION_SHORT_NAMES,))
     return df
 
 
-def _describe_tiers(valid_row: pd.Series) -> str:
+def _describe(valid_row: pd.Series, nombres: dict[str, str]) -> str:
+    """Ej.: 'AF/AG/AH: 1 de 3 válidos (sin dato: AG, AH).'"""
     n = int(valid_row.sum())
-    faltan = [CLOSURE_SHORT_NAMES[c] for c in COLS_CLOSURE_PRODUCT if not valid_row[c]]
-    texto = f"AP/AQ/AR: {n} de 3 válidos"
+    faltan = [nombres[c] for c in nombres if not valid_row[c]]
+    texto = f"{'/'.join(nombres.values())}: {n} de {len(nombres)} válidos"
     return texto + (f" (sin dato: {', '.join(faltan)})." if faltan else ".")
 
 
@@ -65,7 +77,7 @@ def apply_ai_results(df: pd.DataFrame, resultados: list[EvaluacionTicket]) -> pd
         ])
 
     cols = ["dispositivo_en_aw", "sintoma_cumple", "solucion_cumple",
-            "_just_disp_aw", "justificacion_sintoma", "justificacion_solucion"]
+            "_just_disp_aw", "_just_sint_aw", "justificacion_solucion"]
     df[cols] = df.apply(pick, axis=1) if len(df) else pd.DataFrame(columns=cols)
     return df
 
@@ -73,13 +85,15 @@ def apply_ai_results(df: pd.DataFrame, resultados: list[EvaluacionTicket]) -> pd
 def compute_totals(df: pd.DataFrame) -> pd.DataFrame:
     """score_total = score_dispositivo + score_sintoma + score_solucion; arma columnas finales."""
     df = df.copy()
-    aw_pts = df["dispositivo_en_aw"].astype(bool) * PTS_DISPOSITIVO_POR_FUENTE
-    df["score_dispositivo"] = (df["pts_dispositivo_tiers"] + aw_pts).astype(int)
-    df["score_sintoma"] = df["sintoma_cumple"].astype(bool) * PTS_SINTOMA
+    disp_aw = df["dispositivo_en_aw"].astype(bool) * PTS_DISPOSITIVO_POR_FUENTE
+    sint_aw = df["sintoma_cumple"].astype(bool) * PTS_SINTOMA_AW
+    df["score_dispositivo"] = (df["pts_dispositivo_tiers"] + disp_aw).astype(int)
+    df["score_sintoma"] = (df["pts_sintoma_tiers"] + sint_aw).astype(int)
     df["score_solucion"] = df["solucion_cumple"].astype(bool) * PTS_SOLUCION
     df["score_total"] = df["score_dispositivo"] + df["score_sintoma"] + df["score_solucion"]
 
-    df["justificacion_dispositivo"] = df["_tiers_texto"] + " AW: " + df["_just_disp_aw"].astype(str)
+    df["justificacion_dispositivo"] = df["_disp_texto"] + " AW: " + df["_just_disp_aw"].astype(str)
+    df["justificacion_sintoma"] = df["_sint_texto"] + " AW: " + df["_just_sint_aw"].astype(str)
     df["Dispositivo"] = df[COL_CI].fillna("")
 
-    return df.drop(columns=["_tiers_texto", "_just_disp_aw"])
+    return df.drop(columns=["_disp_texto", "_sint_texto", "_just_disp_aw", "_just_sint_aw"])
