@@ -23,6 +23,31 @@
   }
 }
 
+/* Loader del análisis: las 8 líneas del emblema se dibujan, se sostienen y se retraen.
+   pathLength="1" en cada <path> → dasharray/dashoffset en unidades de 0 a 1. */
+.logo-loader__lines {
+  opacity: 0.55;
+}
+.logo-loader__lines path {
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 0; /* estado final si no hay animación (reduced motion) */
+  animation: logo-line 3.2s cubic-bezier(0.65, 0, 0.35, 1) infinite both;
+  animation-delay: calc(var(--i) * 90ms);
+}
+.logo-loader__wordmark {
+  opacity: 0.3;
+  animation: logo-breathe 3.2s ease-in-out infinite;
+}
+@keyframes logo-line {
+  0%       { stroke-dashoffset: 1; }   /* oculta */
+  40%, 62% { stroke-dashoffset: 0; }   /* formada */
+  100%     { stroke-dashoffset: -1; }  /* se retrae desde el inicio */
+}
+@keyframes logo-breathe {
+  0%, 100% { opacity: 0.2; }
+  50%      { opacity: 0.4; }
+}
+
 .material-symbols-outlined {
   font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
   line-height: 1;

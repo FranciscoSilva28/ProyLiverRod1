@@ -98,7 +98,19 @@
   </div>
 
   {# ── Columna derecha: dashboards ── #}
-  <div class="lg:col-span-8 2xl:col-span-9 grid grid-cols-1 md:grid-cols-2 gap-gutter-lg">
+  <div class="lg:col-span-8 2xl:col-span-9">
+
+  {# Mientras se analiza: logo animado en lugar de las tarjetas #}
+  <div id="analysis-loader" class="hidden card min-h-[560px] flex-col items-center justify-center gap-gutter-lg text-center text-rosa-liverpool"
+       aria-live="polite">
+    {% include "partials/logo_loader.html" %}
+    <div class="flex flex-col gap-gutter-xs">
+      <p class="text-title-md text-on-surface">Analizando tickets…</p>
+      <p id="loader-label" class="text-body-sm text-on-surface-variant tabular-nums"></p>
+    </div>
+  </div>
+
+  <div id="charts-grid" class="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg">
     {% set cards = [
       ("distribucion", "Distribución de scores", "Tickets por rango de score total (0–100)", "bar_chart", False),
       ("cumplimiento", "Cumplimiento por dimensión", "% de puntos obtenidos sobre el máximo de cada dimensión", "rule", False),
@@ -139,6 +151,7 @@
         </table>
       </div>
     </article>
+  </div>
   </div>
 </section>
 </div>

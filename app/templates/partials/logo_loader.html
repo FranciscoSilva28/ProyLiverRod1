@@ -1,0 +1,16 @@
+{# Logo Liverpool vectorizado: las 8 líneas del emblema se forman y deforman en ciclo.
+   Coordenadas medidas sobre LiverpoolLogoFondoBlanco.png (2342×594). Animación en input.css (.logo-loader). #}
+<svg class="logo-loader w-full max-w-[520px] h-auto" viewBox="0 0 2342 594" role="img" aria-label="Analizando el archivo">
+  <g class="logo-loader__lines" fill="none" stroke="currentColor" stroke-width="40" stroke-linecap="butt" stroke-linejoin="round">
+      <path pathLength="1" style="--i:0" d="M48 24V427A20 20 0 0 0 68 447H311"/>
+      <path pathLength="1" style="--i:1" d="M251 44H493A20 20 0 0 1 513 64V467"/>
+      <path pathLength="1" style="--i:2" d="M104 24V371A20 20 0 0 0 124 391H311"/>
+      <path pathLength="1" style="--i:3" d="M251 99.5H437A20 20 0 0 1 457 119.5V467"/>
+      <path pathLength="1" style="--i:4" d="M159 24V315.5A20 20 0 0 0 179 335.5H311"/>
+      <path pathLength="1" style="--i:5" d="M251 155.5H382A20 20 0 0 1 402 175.5V467"/>
+      <path pathLength="1" style="--i:6" d="M214.5 24V259.5A20 20 0 0 0 234.5 279.5H311"/>
+      <path pathLength="1" style="--i:7" d="M251 211H326.5A20 20 0 0 1 346.5 231V467"/>
+  </g>
+  <image class="logo-loader__wordmark" href="{{ url_for('static', filename='img/liverpool-wordmark-rosa.png') }}"
+         x="640" y="20" width="1678" height="550"/>
+</svg>

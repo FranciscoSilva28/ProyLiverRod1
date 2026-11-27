@@ -266,12 +266,18 @@ motion:
 |----------------|----------------------|-----------|----------|-----------|------------|------------------|
 | Inicial        | Vacío                | Disabled  | Hidden   | Disabled  | Disabled   | Placeholder      |
 | Archivo listo  | Nombre + tamaño      | Enabled   | Hidden   | Disabled  | Disabled   | Placeholder      |
-| Procesando     | Locked               | Disabled  | Visible  | Disabled  | Disabled   | Placeholder      |
+| Procesando     | Locked               | Disabled  | Visible  | Disabled  | Disabled   | Logo loader      |
 | Completo       | Nombre + "Procesado" | Enabled\* | Hidden   | Enabled\*\* | Enabled  | Charts rendered  |
 | Error          | Error message        | Enabled   | Hidden   | Disabled  | Disabled   | Placeholder      |
 
 \* Re-analizar a new file replaces the current analysis (no history).
 \*\* "Descargar reporte PDF" stays disabled until the leader delivers the PDF template.
+
+**Logo loader** (`partials/logo_loader.html`): while processing, the whole dashboards column is
+replaced by one card with the vectorized Liverpool logo. Its 8 emblem lines draw in, hold and
+retract in a 3.2 s loop (staggered 90 ms, outside → inside). The lines use `rosa-liverpool` at
+55% opacity, and the wordmark breathes between 20% and 40%. Below the logo: "Analizando tickets…"
+plus the progress %. With reduced motion the logo is shown static and complete.
 
 Progress shows tickets processed / total and percentage (e.g. `32,410 / 63,323 · 51.2%`).
 

@@ -15,6 +15,7 @@
     progress: $("progress"), progressBar: $("progress-bar"), progressFill: $("progress-fill"),
     progressLabel: $("progress-label"), errorMsg: $("error-msg"), statusPill: $("status-pill"),
     downloadExcel: $("download-excel-btn"), openChat: $("open-chat-btn"), noAiBanner: $("no-ai-banner"),
+    loader: $("analysis-loader"), loaderLabel: $("loader-label"), chartsGrid: $("charts-grid"),
   };
 
   let selectedFile = null;
@@ -42,6 +43,9 @@
     els.dropzone.classList.toggle("pointer-events-none", processing);
     els.dropzone.classList.toggle("opacity-60", processing);
     toggleFlex(els.progress, processing);
+    // Durante el análisis, el logo animado reemplaza a las tarjetas de gráficas
+    toggleFlex(els.loader, processing);
+    toggleBlock(els.chartsGrid, !processing);
     if (state !== "error") toggleBlock(els.errorMsg, false);
     if (processing || state === "inicial" || state === "error") setResultsEnabled(false);
   }
@@ -112,6 +116,7 @@
     els.progressLabel.textContent = p.total
       ? `${fmt(p.procesados)} / ${fmt(p.total)} · ${fmt(pct, 1)}% — ${p.mensaje}`
       : p.mensaje;
+    els.loaderLabel.textContent = p.total ? `${fmt(pct, 1)}% · ${p.mensaje}` : p.mensaje;
   }
 
   function listenProgress() {
@@ -138,6 +143,9 @@
     const res = await fetch(URLS.results);
     if (!res.ok) return false;
     const data = await res.json();
+    // Mostrar las tarjetas ANTES de dibujar: Plotly mide mal dentro de un contenedor oculto
+    setResultsEnabled(true);
+    setState("completo");
 
     countUp($("kpi-tickets"), data.kpis.tickets, 0);
     countUp($("kpi-score"), data.kpis.score_promedio, 1);
@@ -171,8 +179,6 @@
       }
     });
     renderTable(data.tabla);
-    setResultsEnabled(true);
-    setState("completo");
     return true;
   }
 
