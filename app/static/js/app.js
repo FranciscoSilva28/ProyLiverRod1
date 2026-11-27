@@ -149,14 +149,26 @@
       const slot = $("chart-" + id);
       if (!slot) return;
       if (!fig) {
-        slot.querySelector(".placeholder-text").textContent = "Sin datos suficientes para esta gráfica";
+        Plotly.purge(slot);  // puede haber una gráfica del análisis anterior
+        const msg = document.createElement("p");
+        msg.className = "text-body-sm text-on-surface-variant text-center px-gutter-md";
+        msg.textContent = "Sin datos suficientes para esta gráfica";
+        slot.replaceChildren(msg);
+        slot.classList.add("flex", "items-center", "justify-center", "bg-surface-container-low");
         return;
       }
-      slot.replaceChildren();
-      slot.classList.remove("flex", "items-center", "justify-center", "bg-surface-container-low");
-      slot.classList.add("animate-fade-up");
-      slot.style.animationDelay = i * 70 + "ms";
-      Plotly.react(slot, fig.data, fig.layout, PLOTLY_CONFIG);
+      try {
+        // Un análisis nuevo reemplaza al anterior: liberar la gráfica previa ANTES de vaciar el
+        // contenedor; si solo se vacía, Plotly conserva su estado interno y Plotly.react falla.
+        Plotly.purge(slot);
+        slot.replaceChildren();
+        slot.classList.remove("flex", "items-center", "justify-center", "bg-surface-container-low");
+        slot.classList.add("animate-fade-up");
+        slot.style.animationDelay = i * 70 + "ms";
+        Plotly.newPlot(slot, fig.data, fig.layout, PLOTLY_CONFIG);
+      } catch (err) {
+        console.error(`No se pudo dibujar la gráfica "${id}"`, err);  // las demás siguen
+      }
     });
     renderTable(data.tabla);
     setResultsEnabled(true);
