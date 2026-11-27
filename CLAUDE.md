@@ -158,6 +158,9 @@ Los siguientes valores se tratan como **dato faltante** en AP, AQ, AR, AM, AN, A
 - vacío / `None`
 - cadena que empiece con `=` (fórmula sin evaluar)
 
+La comparación ignora mayúsculas y espacios sobrantes: `sin datos`, ` SIN DATOS ` y `SIN  DATOS`
+(doble espacio — 167 casos en AR del archivo real) son inválidos.
+
 ---
 
 ## Lógica de scoring (0–100 puntos por ticket)
@@ -191,19 +194,36 @@ Misma lógica que Dispositivo: cada fuente se evalúa por separado.
 - Criterio de AW: *"Indicar y describir de manera técnica los principales signos de las fallas reportadas"*
 - Para Gemini, AF/AG/AH siguen siendo solo contexto: la fuente 4 se decide únicamente por el texto de AW
 
-### Solución — 50 pts (binario, evaluado por IA)
+### Solución — 50 pts (4 fuentes independientes: 3 × 9 pts + 23 pts)
 
-- Fuente principal: **AW**
-- Contexto para el agente: AM + AN + AO (pueden estar vacíos — no penaliza)
-- Criterio: *"Documentar la acción específica que se realizó para la recuperación del servicio"*
-- 50 pts si cumple, 0 pts si no
+| Fuente | Columna | Criterio                                                         | Puntos | Quién evalúa |
+|--------|---------|------------------------------------------------------------------|--------|--------------|
+| 1      | AM      | Valor válido (no inválido)                                       | 9 pts  | Python       |
+| 2      | AN      | Valor válido (no inválido)                                       | 9 pts  | Python       |
+| 3      | AO      | Valor válido (no inválido)                                       | 9 pts  | Python       |
+| 4      | AW      | El agente detecta la acción específica de recuperación           | 23 pts | Gemini       |
+
+- Criterio de AW: *"Documentar la acción específica que se realizó para la recuperación del servicio"*
+- Para Gemini, AM/AN/AO siguen siendo solo contexto: la fuente 4 se decide únicamente por el texto de AW
+- AM/AN/AO vienen vacías en ~61% de los tickets (80.8% de ellos de TI-SOPORTE / ATS LIV): esos
+  tickets tienen Solución máx. 23
 
 ### AW vacío o inválido
 
-Si AW está vacío o contiene un valor inválido: las fuentes AW de Dispositivo y Síntoma y toda la
-Solución = 0 automáticamente, **sin llamar a Gemini**. AP/AQ/AR y AF/AG/AH sí suman (máx. 30 pts).
-`justificacion_solucion` = `"AW sin contenido válido"`; en Dispositivo y Síntoma ese texto va
-después del resultado de los Tiers.
+Si AW está vacío o contiene un valor inválido: las fuentes AW de las tres dimensiones = 0
+automáticamente, **sin llamar a Gemini**. Los Tiers sí suman (máx. 15 + 15 + 27 = 57 pts).
+En cada justificación, `"AW sin contenido válido"` va después del resultado de los Tiers.
+
+### Resumen de fórmulas
+
+```text
+score_dispositivo = 5·[AP] + 5·[AQ] + 5·[AR] + 5·[Gemini: CI en AW]         (máx. 20)
+score_sintoma     = 5·[AF] + 5·[AG] + 5·[AH] + 15·[Gemini: síntoma en AW]   (máx. 30)
+score_solucion    = 9·[AM] + 9·[AN] + 9·[AO] + 23·[Gemini: acción en AW]    (máx. 50)
+[X] = 1 si la celda es válida / Gemini dice que cumple; 0 si no
+```
+
+Sin IA (o con AW inválido) el máximo por ticket es 57 pts.
 
 ### Campos eliminados del scoring
 
@@ -314,7 +334,7 @@ Versión resumida, una fila por ticket:
 | 6 | `score_solucion`            | 0–50                                               |
 | 7 | `justificacion_dispositivo` | Python arma: resultado AP/AQ/AR + Gemini sobre AW  |
 | 8 | `justificacion_sintoma`     | Python arma: resultado AF/AG/AH + Gemini sobre AW  |
-| 9 | `justificacion_solucion`    | Texto de Gemini                                    |
+| 9 | `justificacion_solucion`    | Python arma: resultado AM/AN/AO + Gemini sobre AW  |
 
 ---
 
@@ -457,13 +477,13 @@ Las gráficas son **100% Python/pandas** — Gemini no participa en su generaci�
 | Agente chat (Momento 2)           | Bajo demanda, trabaja sobre resultados ya calculados               |
 | Impacto                           | Eliminado del scoring                                              |
 | Causa                             | Eliminada del scoring (decisión del líder)                         |
-| AW vacío/inválido                 | Fuentes AW = 0 sin llamar IA; solo suman Tiers (máx. 30)           |
+| AW vacío/inválido                 | Fuentes AW = 0 sin llamar IA; solo suman Tiers (máx. 57)           |
 | Evaluación de AW                  | Objetiva — cumplimiento contra criterios del .md                   |
 | Contexto Tier vacío               | No penaliza la evaluación de AW                                    |
 | `justificacion_dispositivo`       | Python arma: AP/AQ/AR (regla fija) + Gemini sobre AW               |
 | Síntoma (30 pts)                  | AF/AG/AH 5 pts c/u (Python) + AW 15 pts (Gemini)                   |
 | `justificacion_sintoma`           | Python arma: AF/AG/AH (regla fija) + Gemini sobre AW               |
-| Solución (50 pts)                 | Sigue binaria, solo Gemini sobre AW; AM/AN/AO no suman             |
+| Solución (50 pts)                 | AM/AN/AO 9 pts c/u (Python) + AW 23 pts (Gemini)                   |
 | Schema evaluación                 | Lista de `EvaluacionTicket` con `incident_number` por lote         |
 | CI del equipo                     | AR contiene modelo/tipo (válido en ITIL)                           |
 | Número de serie                   | No disponible en este Excel                                        |

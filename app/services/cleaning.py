@@ -17,7 +17,7 @@ def is_valid(value) -> bool:
     """True si el valor no es vacío, None, SIN DATOS, IMOD, PENDIENTE ni fórmula sin evaluar."""
     if value is None or (isinstance(value, float) and pd.isna(value)) or value is pd.NA:
         return False
-    text = str(value).strip()
+    text = " ".join(str(value).split())  # colapsa espacios dobles/tabs: 'SIN  DATOS' → 'SIN DATOS'
     if text.startswith(FORMULA_PREFIX):
         return False
     return text.upper() not in INVALID_VALUES

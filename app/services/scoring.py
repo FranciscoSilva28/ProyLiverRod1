@@ -1,10 +1,18 @@
-"""Scoring determinista (Python): Tiers de Dispositivo y Síntoma, AW vacío y score_total.
+"""Scoring determinista (Python): Tiers de cada dimensión, AW vacío y score_total.
+
+Cada dimensión = 3 Tiers puntuados por Python + 1 fuente AW evaluada por Gemini:
+
+    Dispositivo (20) = AP 5 + AQ 5 + AR 5 + AW 5
+    Síntoma     (30) = AF 5 + AG 5 + AH 5 + AW 15
+    Solución    (50) = AM 9 + AN 9 + AO 9 + AW 23
 
 Flujo:
     df = score_tiers(clean(df))
     df = apply_ai_results(df, resultados)   # resultados de Gemini solo para aw_valido == True
     df = compute_totals(df)
 """
+
+from dataclasses import dataclass
 
 import pandas as pd
 
@@ -13,15 +21,31 @@ from app.core.constants import (
     CLOSURE_SHORT_NAMES,
     COL_CI,
     COL_INCIDENT,
-    COLS_CATEGORIZATION,
-    COLS_CLOSURE_PRODUCT,
     JUSTIFICACION_AW_VACIO,
     PTS_DISPOSITIVO_POR_FUENTE,
     PTS_SINTOMA_AW,
     PTS_SINTOMA_POR_TIER,
-    PTS_SOLUCION,
+    PTS_SOLUCION_AW,
+    PTS_SOLUCION_POR_TIER,
+    RESOLUTION_SHORT_NAMES,
 )
 from app.core.schemas import EvaluacionTicket
+
+
+@dataclass(frozen=True)
+class Dimension:
+    nombre: str              # sufijo de columnas: score_<nombre>, justificacion_<nombre>
+    tiers: dict[str, str]    # columna → nombre corto (AP, AF, AM…)
+    pts_tier: int
+    campo_ia: str            # booleano de EvaluacionTicket
+    pts_aw: int
+
+
+DIMENSIONES = [
+    Dimension("dispositivo", CLOSURE_SHORT_NAMES, PTS_DISPOSITIVO_POR_FUENTE, "dispositivo_en_aw", PTS_DISPOSITIVO_POR_FUENTE),
+    Dimension("sintoma", CATEGORIZATION_SHORT_NAMES, PTS_SINTOMA_POR_TIER, "sintoma_cumple", PTS_SINTOMA_AW),
+    Dimension("solucion", RESOLUTION_SHORT_NAMES, PTS_SOLUCION_POR_TIER, "solucion_cumple", PTS_SOLUCION_AW),
+]
 
 
 class MissingEvaluations(ValueError):
@@ -33,19 +57,12 @@ class MissingEvaluations(ValueError):
 
 
 def score_tiers(df: pd.DataFrame) -> pd.DataFrame:
-    """Puntos por Tiers válidos (Python, sin IA). Requiere df limpio.
-
-    - Dispositivo: 5 pts por cada uno de AP, AQ, AR.
-    - Síntoma: 5 pts por cada uno de AF, AG, AH.
-    """
+    """Puntos por Tiers válidos de cada dimensión (Python, sin IA). Requiere df limpio."""
     df = df.copy()
-    disp = df[COLS_CLOSURE_PRODUCT].notna()
-    df["pts_dispositivo_tiers"] = disp.sum(axis=1) * PTS_DISPOSITIVO_POR_FUENTE
-    df["_disp_texto"] = disp.apply(_describe, axis=1, args=(CLOSURE_SHORT_NAMES,))
-
-    sint = df[COLS_CATEGORIZATION].notna()
-    df["pts_sintoma_tiers"] = sint.sum(axis=1) * PTS_SINTOMA_POR_TIER
-    df["_sint_texto"] = sint.apply(_describe, axis=1, args=(CATEGORIZATION_SHORT_NAMES,))
+    for d in DIMENSIONES:
+        valid = df[list(d.tiers)].notna()
+        df[f"pts_{d.nombre}_tiers"] = valid.sum(axis=1) * d.pts_tier
+        df[f"_{d.nombre}_texto"] = valid.apply(_describe, axis=1, args=(d.tiers,))
     return df
 
 
@@ -58,7 +75,7 @@ def _describe(valid_row: pd.Series, nombres: dict[str, str]) -> str:
 
 
 def apply_ai_results(df: pd.DataFrame, resultados: list[EvaluacionTicket]) -> pd.DataFrame:
-    """Combina las evaluaciones de Gemini con el df; AW inválido recibe 0 y justificación fija."""
+    """Combina las evaluaciones de Gemini con el df; AW inválido recibe False y justificación fija."""
     df = df.copy()
     by_id = {r.incident_number.strip(): r for r in resultados}
 
@@ -69,31 +86,26 @@ def apply_ai_results(df: pd.DataFrame, resultados: list[EvaluacionTicket]) -> pd
 
     def pick(row: pd.Series) -> pd.Series:
         if not row["aw_valido"]:
-            return pd.Series([False, False, False, JUSTIFICACION_AW_VACIO, JUSTIFICACION_AW_VACIO, JUSTIFICACION_AW_VACIO])
+            return pd.Series([False] * len(DIMENSIONES) + [JUSTIFICACION_AW_VACIO] * len(DIMENSIONES))
         r = by_id[row[COL_INCIDENT]]
-        return pd.Series([
-            r.dispositivo_en_aw, r.sintoma_cumple, r.solucion_cumple,
-            r.justificacion_dispositivo, r.justificacion_sintoma, r.justificacion_solucion,
-        ])
+        return pd.Series([getattr(r, d.campo_ia) for d in DIMENSIONES]
+                         + [getattr(r, f"justificacion_{d.nombre}") for d in DIMENSIONES])
 
-    cols = ["dispositivo_en_aw", "sintoma_cumple", "solucion_cumple",
-            "_just_disp_aw", "_just_sint_aw", "justificacion_solucion"]
+    cols = [d.campo_ia for d in DIMENSIONES] + [f"_{d.nombre}_aw" for d in DIMENSIONES]
     df[cols] = df.apply(pick, axis=1) if len(df) else pd.DataFrame(columns=cols)
     return df
 
 
 def compute_totals(df: pd.DataFrame) -> pd.DataFrame:
-    """score_total = score_dispositivo + score_sintoma + score_solucion; arma columnas finales."""
+    """score_<dim> = Tiers + AW; score_total = suma; justificacion_<dim> = Tiers + ' AW: ' + Gemini."""
     df = df.copy()
-    disp_aw = df["dispositivo_en_aw"].astype(bool) * PTS_DISPOSITIVO_POR_FUENTE
-    sint_aw = df["sintoma_cumple"].astype(bool) * PTS_SINTOMA_AW
-    df["score_dispositivo"] = (df["pts_dispositivo_tiers"] + disp_aw).astype(int)
-    df["score_sintoma"] = (df["pts_sintoma_tiers"] + sint_aw).astype(int)
-    df["score_solucion"] = df["solucion_cumple"].astype(bool) * PTS_SOLUCION
-    df["score_total"] = df["score_dispositivo"] + df["score_sintoma"] + df["score_solucion"]
+    temporales = []
+    for d in DIMENSIONES:
+        aw_pts = df[d.campo_ia].astype(bool) * d.pts_aw
+        df[f"score_{d.nombre}"] = (df[f"pts_{d.nombre}_tiers"] + aw_pts).astype(int)
+        df[f"justificacion_{d.nombre}"] = df[f"_{d.nombre}_texto"] + " AW: " + df[f"_{d.nombre}_aw"].astype(str)
+        temporales += [f"_{d.nombre}_texto", f"_{d.nombre}_aw"]
 
-    df["justificacion_dispositivo"] = df["_disp_texto"] + " AW: " + df["_just_disp_aw"].astype(str)
-    df["justificacion_sintoma"] = df["_sint_texto"] + " AW: " + df["_just_sint_aw"].astype(str)
+    df["score_total"] = sum(df[f"score_{d.nombre}"] for d in DIMENSIONES)
     df["Dispositivo"] = df[COL_CI].fillna("")
-
-    return df.drop(columns=["_disp_texto", "_sint_texto", "_just_disp_aw", "_just_sint_aw"])
+    return df.drop(columns=temporales)

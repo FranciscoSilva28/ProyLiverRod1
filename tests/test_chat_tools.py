@@ -15,12 +15,12 @@ def df():
         ],
         {"INC1": ev("INC1", True, True, True), "INC3": ev("INC3", True, False, True)},
     )
-    # scores: INC1 = 20+30+50 = 100 · INC2 = 15+15+0 = 30 · INC3 = 20+15+50 = 85 (AF/AG/AH suman 15)
+    # scores: INC1 = 20+30+50 = 100 · INC2 (AW vacío) = 15+15+27 = 57 · INC3 = 20+15+50 = 85
 
 
 def test_contar_sin_filtros_y_con_filtros(df):
     assert t.contar(df) == {"tickets": 3, "total_archivo": 3, "porcentaje": 100.0}
-    r = t.contar(df, filtros=[{"columna": "AssignedGroup", "valor": "ats liv"}, {"columna": "score_total", "operador": "<", "valor": "50"}])
+    r = t.contar(df, filtros=[{"columna": "AssignedGroup", "valor": "ats liv"}, {"columna": "score_total", "operador": "<", "valor": "60"}])
     assert r["tickets"] == 1
 
 
@@ -44,7 +44,7 @@ def test_filtros_invalidos_devuelven_error(df, filtro, mensaje):
 
 def test_promedio_por(df):
     r = t.promedio_por(df, columna="AssignedGroup")
-    assert r["grupos"] == [{"valor": "ATS LIV", "promedio": 65.0, "tickets": 2}, {"valor": "PVD", "promedio": 85.0, "tickets": 1}]
+    assert r["grupos"] == [{"valor": "ATS LIV", "promedio": 78.5, "tickets": 2}, {"valor": "PVD", "promedio": 85.0, "tickets": 1}]
     assert "error" in t.promedio_por(df, columna="score_total")
     assert "error" in t.promedio_por(df, columna="AssignedGroup", metrica="RESOLUCION")
 
@@ -67,5 +67,5 @@ def test_argumentos_inesperados_no_rompen(df):
 
 def test_resumen(df):
     r = t.resumen(df)
-    assert r["tickets"] == 3 and r["score_promedio"] == 71.7
+    assert r["tickets"] == 3 and r["score_promedio"] == 80.7
     assert "ATS LIV" in r["valores_frecuentes"]["AssignedGroup"]

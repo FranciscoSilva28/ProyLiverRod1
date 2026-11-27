@@ -13,7 +13,7 @@ COL_PRIORITY = "Priority"
 # Categorización al abrir (fuentes 1-3 de Síntoma)
 COLS_CATEGORIZATION = ["CategorizationTier1", "CategorizationTier2", "CategorizationTier3"]  # AF/AG/AH
 
-# Resolución (contexto para Solución)
+# Resolución (fuentes 1-3 de Solución)
 COLS_RESOLUTION = ["ResolutionCategoryTier1", "ResolutionCategoryTier2", "ResolutionCategoryTier3"]  # AM/AN/AO
 
 # Producto al cierre (CI — fuentes 1-3 de Dispositivo)
@@ -58,13 +58,16 @@ PTS_DISPOSITIVO_POR_FUENTE = 5  # AP, AQ, AR, AW → máx. 20
 PTS_SINTOMA_POR_TIER = 5        # AF, AG, AH (Python) → máx. 15
 PTS_SINTOMA_AW = 15             # AW describe el síntoma (Gemini)
 PTS_SINTOMA = PTS_SINTOMA_POR_TIER * 3 + PTS_SINTOMA_AW  # 30
-PTS_SOLUCION = 50
+PTS_SOLUCION_POR_TIER = 9       # AM, AN, AO (Python) → máx. 27
+PTS_SOLUCION_AW = 23            # AW documenta la acción específica (Gemini)
+PTS_SOLUCION = PTS_SOLUCION_POR_TIER * 3 + PTS_SOLUCION_AW  # 50
 
 JUSTIFICACION_AW_VACIO = "AW sin contenido válido"
 
 # Nombres cortos de los Tiers para las justificaciones
 CLOSURE_SHORT_NAMES = dict(zip(COLS_CLOSURE_PRODUCT, ["AP", "AQ", "AR"]))
 CATEGORIZATION_SHORT_NAMES = dict(zip(COLS_CATEGORIZATION, ["AF", "AG", "AH"]))
+RESOLUTION_SHORT_NAMES = dict(zip(COLS_RESOLUTION, ["AM", "AN", "AO"]))
 
 # --- Excel de salida (orden exacto) ------------------------------------------------
 

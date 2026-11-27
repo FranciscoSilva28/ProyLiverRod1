@@ -35,8 +35,8 @@ def test_full_job_marks_unevaluated_tickets_and_completes(app, tmp_path, monkeyp
     assert p["estado"] == "completo" and p["no_evaluados"] == 1 and p["procesados"] == 4
     df = storage.load_dataframe(SID).set_index("IncidentNumber")
     assert df.loc["INC1", "score_total"] == 100
-    assert df.loc["INC4", "score_total"] == 30  # solo Tiers: AP/AQ/AR (15) + AF/AG/AH (15)
-    assert df.loc["INC4", "justificacion_solucion"] == evaluator.JUSTIFICACION_ERROR_IA
+    assert df.loc["INC4", "score_total"] == 57  # solo Tiers: AP/AQ/AR 15 + AF/AG/AH 15 + AM/AN/AO 27
+    assert df.loc["INC4", "justificacion_solucion"].endswith("AW: " + evaluator.JUSTIFICACION_ERROR_IA)
     assert df.loc["INC4", "justificacion_sintoma"].endswith("AW: " + evaluator.JUSTIFICACION_ERROR_IA)
 
 

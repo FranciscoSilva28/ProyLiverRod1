@@ -5,7 +5,7 @@ from app.core.constants import COLS_TO_READ
 from app.services.cleaning import clean, is_valid, is_valid_aw
 
 
-@pytest.mark.parametrize("value", [None, float("nan"), pd.NA, "", "  ", "SIN DATOS", "sin datos", "IMOD", "PENDIENTE", "=CONCATENATE(A1,B1)"])
+@pytest.mark.parametrize("value", [None, float("nan"), pd.NA, "", "  ", "SIN DATOS", "sin datos", "SIN  DATOS", " Sin\tDatos ", "IMOD", "PENDIENTE", "=CONCATENATE(A1,B1)"])
 def test_invalid_values(value):
     assert not is_valid(value)
 
