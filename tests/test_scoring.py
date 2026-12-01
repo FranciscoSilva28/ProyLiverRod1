@@ -9,6 +9,7 @@ from app.services.scoring import MissingEvaluations, apply_ai_results, compute_t
 
 def make_df(rows: list[dict]) -> pd.DataFrame:
     base = {c: "X" for c in COLS_TO_READ}
+    base["Status"] = "Cerrado"
     base["LastResolvedDate"] = None
     return clean(pd.DataFrame([{**base, **r} for r in rows]))
 
@@ -91,3 +92,19 @@ def test_solucion_tiers_9_pts_each_plus_aw_23():
     assert row.score_solucion == 9 + 23
     assert row.justificacion_solucion == "AM/AN/AO: 1 de 3 válidos (sin dato: AN, AO). AW: o"
     assert run(df, [ev("INC1", sol=False)]).iloc[0].score_solucion == 9
+
+
+def test_only_closed_or_resolved_tickets_are_scored():
+    df = make_df([
+        {"IncidentNumber": "INC1", "RESOLUCION": "texto", "Status": " resuelto "},
+        {"IncidentNumber": "INC2", "RESOLUCION": "texto", "Status": "Asignado"},
+        {"IncidentNumber": "INC3", "RESOLUCION": None, "Status": "Cancelado"},
+    ])
+    assert df["evaluable"].tolist() == [True, False, False]
+    out = run(df, [ev("INC1")]).set_index("IncidentNumber")  # INC2 no requiere evaluación de Gemini
+    assert out.loc["INC1", "score_total"] == 100
+    for inc, status in [("INC2", "Asignado"), ("INC3", "Cancelado")]:
+        assert out[["score_total", "score_dispositivo", "score_sintoma", "score_solucion"]].loc[inc].isna().all()
+        assert out.loc[inc, "justificacion_solucion"] == f"No evaluado: ticket en estado {status}."
+        assert not out.loc[inc, "solucion_cumple"]
+    assert out["score_total"].mean() == 100  # los no evaluados quedan fuera del promedio

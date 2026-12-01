@@ -58,11 +58,14 @@ def progress():
 
 @bp.get("/results")
 def results():
-    """KPIs, figuras Plotly y tabla Top 10 del análisis actual."""
+    """KPIs, figuras Plotly y tabla Top 10 del análisis actual. `?vista=cerrados|abiertos`."""
     df = _current_df()
     if df is None:
         return jsonify(error="No hay análisis disponible."), 404
-    data = charts.build_all(df)
+    vista = request.args.get("vista", "cerrados")
+    if vista not in charts.VISTAS:
+        return jsonify(error=f"Vista no válida. Usa: {', '.join(charts.VISTAS)}."), 400
+    data = charts.build_all(df, vista)
     data["modo_ia"] = not df["justificacion_solucion"].str.endswith(JUSTIFICACION_SIN_IA).any()
     return jsonify(data)
 

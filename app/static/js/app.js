@@ -16,9 +16,12 @@
     progressLabel: $("progress-label"), errorMsg: $("error-msg"), statusPill: $("status-pill"),
     downloadExcel: $("download-excel-btn"), openChat: $("open-chat-btn"), noAiBanner: $("no-ai-banner"),
     loader: $("analysis-loader"), loaderLabel: $("loader-label"), chartsGrid: $("charts-grid"),
+    viewTabs: $("view-tabs"),
   };
 
   let selectedFile = null;
+  let currentVista = "cerrados";  // "cerrados" (con score) | "abiertos" (sin score)
+  let lastKpis = null;
 
   // ── Estados de página (LiverSystemDesign.md → Page states) ──────────────────
   const PILL = {
@@ -46,6 +49,7 @@
     // Durante el análisis, el logo animado reemplaza a las tarjetas de gráficas
     toggleFlex(els.loader, processing);
     toggleBlock(els.chartsGrid, !processing);
+    toggleFlex(els.viewTabs, state === "completo");
     if (state !== "error") toggleBlock(els.errorMsg, false);
     if (processing || state === "inicial" || state === "error") setResultsEnabled(false);
   }
@@ -126,7 +130,7 @@
       if (p.estado === "error") { source.close(); return showError(p.mensaje); }
       if (p.estado === "sin_analisis") { source.close(); return showError("No se encontró el análisis."); }
       updateProgress(p);
-      if (p.estado === "completo") { source.close(); loadResults(); }
+      if (p.estado === "completo") { source.close(); lastKpis = null; loadResults("cerrados"); }
     };
     source.onerror = () => { source.close(); showError("Se perdió la conexión durante el análisis."); };
   }
@@ -139,17 +143,23 @@
     toImageButtonOptions: { format: "png", scale: 2 },
   };
 
-  async function loadResults() {
-    const res = await fetch(URLS.results);
+  async function loadResults(vista = currentVista) {
+    const res = await fetch(`${URLS.results}?vista=${encodeURIComponent(vista)}`);
     if (!res.ok) return false;
     const data = await res.json();
+    currentVista = data.vista;
     // Mostrar las tarjetas ANTES de dibujar: Plotly mide mal dentro de un contenedor oculto
     setResultsEnabled(true);
     setState("completo");
+    showVista(data);
 
-    countUp($("kpi-tickets"), data.kpis.tickets, 0);
-    countUp($("kpi-score"), data.kpis.score_promedio, 1);
-    countUp($("kpi-aw"), data.kpis.pct_aw_vacio, 1, "%");
+    const kpisKey = JSON.stringify(data.kpis);  // al cambiar de vista los KPIs no cambian: no re-animar
+    if (kpisKey !== lastKpis) {
+      lastKpis = kpisKey;
+      countUp($("kpi-tickets"), data.kpis.tickets, 0);
+      countUp($("kpi-score"), data.kpis.score_promedio, 1);
+      countUp($("kpi-aw"), data.kpis.pct_aw_vacio, 1, "%");
+    }
     els.noAiBanner.classList.toggle("hidden", data.modo_ia);
     els.noAiBanner.classList.toggle("flex", !data.modo_ia);
 
@@ -181,6 +191,24 @@
     renderTable(data.tabla);
     return true;
   }
+
+  // Pestañas + tarjetas de la vista activa (data-vista: "cerrados" | "abiertos" | "ambas")
+  function showVista(data) {
+    document.querySelectorAll(".view-tab").forEach((tab) => {
+      tab.setAttribute("aria-selected", String(tab.dataset.vista === data.vista));
+    });
+    document.querySelectorAll("[data-conteo]").forEach((el) => {
+      el.textContent = "· " + fmt(data.conteos[el.dataset.conteo]);
+    });
+    els.chartsGrid.querySelectorAll(":scope > [data-vista]").forEach((card) => {
+      const v = card.dataset.vista;
+      toggleBlock(card, v === "ambas" || v === data.vista);
+    });
+  }
+
+  document.querySelectorAll(".view-tab").forEach((tab) => tab.addEventListener("click", () => {
+    if (tab.dataset.vista !== currentVista) loadResults(tab.dataset.vista);
+  }));
 
   function countUp(el, target, decimals, suffix = "") {
     if (reducedMotion) { el.textContent = fmt(target, decimals) + suffix; return; }

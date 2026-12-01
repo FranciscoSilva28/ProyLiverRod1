@@ -6,9 +6,11 @@ Cada dimensión = 3 Tiers puntuados por Python + 1 fuente AW evaluada por Gemini
     Síntoma     (30) = AF 5 + AG 5 + AH 5 + AW 15
     Solución    (50) = AM 9 + AN 9 + AO 9 + AW 23
 
+Solo los tickets Cerrado/Resuelto (`evaluable`) reciben score; el resto queda vacío.
+
 Flujo:
     df = score_tiers(clean(df))
-    df = apply_ai_results(df, resultados)   # resultados de Gemini solo para aw_valido == True
+    df = apply_ai_results(df, resultados)   # resultados de Gemini solo para requiere_ia(df)
     df = compute_totals(df)
 """
 
@@ -21,7 +23,9 @@ from app.core.constants import (
     CLOSURE_SHORT_NAMES,
     COL_CI,
     COL_INCIDENT,
+    COL_STATUS,
     JUSTIFICACION_AW_VACIO,
+    JUSTIFICACION_NO_EVALUABLE,
     PTS_DISPOSITIVO_POR_FUENTE,
     PTS_SINTOMA_AW,
     PTS_SINTOMA_POR_TIER,
@@ -75,17 +79,19 @@ def _describe(valid_row: pd.Series, nombres: dict[str, str]) -> str:
 
 
 def apply_ai_results(df: pd.DataFrame, resultados: list[EvaluacionTicket]) -> pd.DataFrame:
-    """Combina las evaluaciones de Gemini con el df; AW inválido recibe False y justificación fija."""
+    """Combina las evaluaciones de Gemini con el df; AW inválido recibe False y justificación fija.
+
+    Solo se esperan resultados para `evaluable & aw_valido` (ver `requiere_ia`)."""
     df = df.copy()
     by_id = {r.incident_number.strip(): r for r in resultados}
 
-    pending = df.loc[df["aw_valido"], COL_INCIDENT]
+    pending = df.loc[requiere_ia(df), COL_INCIDENT]
     missing = [i for i in pending if i not in by_id]
     if missing:
         raise MissingEvaluations(missing)
 
     def pick(row: pd.Series) -> pd.Series:
-        if not row["aw_valido"]:
+        if not (row["evaluable"] and row["aw_valido"]):  # no evaluables: compute_totals los sobrescribe
             return pd.Series([False] * len(DIMENSIONES) + [JUSTIFICACION_AW_VACIO] * len(DIMENSIONES))
         r = by_id[row[COL_INCIDENT]]
         return pd.Series([getattr(r, d.campo_ia) for d in DIMENSIONES]
@@ -97,15 +103,31 @@ def apply_ai_results(df: pd.DataFrame, resultados: list[EvaluacionTicket]) -> pd
 
 
 def compute_totals(df: pd.DataFrame) -> pd.DataFrame:
-    """score_<dim> = Tiers + AW; score_total = suma; justificacion_<dim> = Tiers + ' AW: ' + Gemini."""
+    """score_<dim> = Tiers + AW; score_total = suma; justificacion_<dim> = Tiers + ' AW: ' + Gemini.
+
+    Tickets no evaluables (no cerrados): scores vacíos (<NA>, quedan fuera de todo promedio) y
+    justificación 'No evaluado: ticket en estado …'.
+    """
     df = df.copy()
+    no_eval = ~df["evaluable"]
+    texto_no_eval = df[COL_STATUS].fillna("SIN STATUS").astype(str).map(
+        lambda s: JUSTIFICACION_NO_EVALUABLE.format(status=s))
     temporales = []
     for d in DIMENSIONES:
         aw_pts = df[d.campo_ia].astype(bool) * d.pts_aw
-        df[f"score_{d.nombre}"] = (df[f"pts_{d.nombre}_tiers"] + aw_pts).astype(int)
-        df[f"justificacion_{d.nombre}"] = df[f"_{d.nombre}_texto"] + " AW: " + df[f"_{d.nombre}_aw"].astype(str)
+        score = (df[f"pts_{d.nombre}_tiers"] + aw_pts).astype("Int64")
+        score[no_eval] = pd.NA
+        df[f"score_{d.nombre}"] = score
+        just = df[f"_{d.nombre}_texto"] + " AW: " + df[f"_{d.nombre}_aw"].astype(str)
+        df[f"justificacion_{d.nombre}"] = just.where(~no_eval, texto_no_eval)
+        df.loc[no_eval, d.campo_ia] = False
         temporales += [f"_{d.nombre}_texto", f"_{d.nombre}_aw"]
 
     df["score_total"] = sum(df[f"score_{d.nombre}"] for d in DIMENSIONES)
     df["Dispositivo"] = df[COL_CI].fillna("")
     return df.drop(columns=temporales)
+
+
+def requiere_ia(df: pd.DataFrame) -> pd.Series:
+    """Tickets que van a Gemini: cerrados/resueltos con AW válido."""
+    return df["evaluable"] & df["aw_valido"]

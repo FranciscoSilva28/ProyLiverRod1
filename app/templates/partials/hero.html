@@ -29,7 +29,7 @@
     </div>
 
     <div class="lg:col-span-5 grid grid-cols-3 gap-gutter-sm animate-fade-up [animation-delay:120ms]">
-      {% for id, label, icon in [("kpi-tickets", "Tickets", "confirmation_number"), ("kpi-score", "Score promedio", "speed"), ("kpi-aw", "AW vacío", "edit_off")] %}
+      {% for id, label, icon in [("kpi-tickets", "Cerrados evaluados", "confirmation_number"), ("kpi-score", "Score promedio", "speed"), ("kpi-aw", "AW vacío", "edit_off")] %}
       <div class="rounded-md bg-on-rosa-liverpool/10 border border-on-rosa-liverpool/20 backdrop-blur-sm p-gutter-md flex flex-col gap-gutter-xs">
         <span class="material-symbols-outlined text-[22px] text-on-rosa-liverpool/80" aria-hidden="true">{{ icon }}</span>
         <span id="{{ id }}" class="font-headline text-headline-lg tabular-nums">—</span>

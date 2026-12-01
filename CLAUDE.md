@@ -169,6 +169,16 @@ La comparación ignora mayúsculas y espacios sobrantes: `sin datos`, ` SIN DATO
 score_total = score_dispositivo + score_sintoma + score_solucion
 ```
 
+### Solo se califican tickets Cerrado o Resuelto
+
+Solo los tickets con `Status` **Cerrado** o **Resuelto** (comparación sin mayúsculas/espacios)
+tienen la solución documentada y reciben score (columna interna `evaluable`). El resto
+(Asignado, Pendiente, En curso, Cancelado) **no se califica ni va a Gemini**: scores vacíos
+(fuera de todo promedio) y justificación `"No evaluado: ticket en estado <Status>."`.
+
+Verificado en el archivo de 66,652: 63,311 evaluables (63,263 Cerrado + 48 Resuelto) y 3,341 no
+cerrados. El 92% del AW vacío venía de tickets no cerrados; entre los cerrados el AW vacío es ~0.6%.
+
 ### Dispositivo — 20 pts (4 fuentes independientes de 5 pts c/u)
 
 Cada fuente se evalúa por separado; una fuente inválida no anula las demás.
@@ -210,7 +220,7 @@ Misma lógica que Dispositivo: cada fuente se evalúa por separado.
 
 ### AW vacío o inválido
 
-Si AW está vacío o contiene un valor inválido: las fuentes AW de las tres dimensiones = 0
+Si AW está vacío o contiene un valor inválido (en un ticket evaluable): las fuentes AW de las tres dimensiones = 0
 automáticamente, **sin llamar a Gemini**. Los Tiers sí suman (máx. 15 + 15 + 27 = 57 pts).
 En cada justificación, `"AW sin contenido válido"` va después del resultado de los Tiers.
 
@@ -324,17 +334,20 @@ Incluye todas las columnas para dashboards y chat:
 
 Versión resumida, una fila por ticket:
 
-| # | Columna                     | Descripción                                        |
-|---|-----------------------------|----------------------------------------------------|
-| 1 | `IncidentNumber`            | ID del ticket                                      |
-| 2 | `Dispositivo`               | Valor de AR; vacío si inválido                     |
-| 3 | `score_total`               | 0–100                                              |
-| 4 | `score_dispositivo`         | 0–20                                               |
-| 5 | `score_sintoma`             | 0–30                                               |
-| 6 | `score_solucion`            | 0–50                                               |
-| 7 | `justificacion_dispositivo` | Python arma: resultado AP/AQ/AR + Gemini sobre AW  |
-| 8 | `justificacion_sintoma`     | Python arma: resultado AF/AG/AH + Gemini sobre AW  |
-| 9 | `justificacion_solucion`    | Python arma: resultado AM/AN/AO + Gemini sobre AW  |
+| #  | Columna                     | Descripción                                        |
+|----|-----------------------------|----------------------------------------------------|
+| 1  | `IncidentNumber`            | ID del ticket                                      |
+| 2  | `Status`                    | Estado del ticket                                  |
+| 3  | `Dispositivo`               | Valor de AR; vacío si inválido                     |
+| 4  | `score_total`               | 0–100 (vacío si el ticket no está cerrado)         |
+| 5  | `score_dispositivo`         | 0–20                                               |
+| 6  | `score_sintoma`             | 0–30                                               |
+| 7  | `score_solucion`            | 0–50                                               |
+| 8  | `justificacion_dispositivo` | Python arma: resultado AP/AQ/AR + Gemini sobre AW  |
+| 9  | `justificacion_sintoma`     | Python arma: resultado AF/AG/AH + Gemini sobre AW  |
+| 10 | `justificacion_solucion`    | Python arma: resultado AM/AN/AO + Gemini sobre AW  |
+
+Incluye todos los tickets; los no cerrados con scores vacíos y justificación "No evaluado".
 
 ---
 
@@ -352,7 +365,8 @@ Versión resumida, una fila por ticket:
 2. pandas lee solo columnas relevantes por nombre de encabezado (descarta AL, AS, AI, AJ, AK)
 3. Limpieza: normaliza texto en Tiers, marca valores inválidos
 4. Evalúa AP/AQ/AR directamente (Python, sin IA) → 5 pts c/u si valor válido
-5. Separa tickets con AW vacío/inválido → score 0 automático, sin llamar a Gemini
+5. Marca como no evaluables los tickets que no están Cerrado/Resuelto (sin score, sin Gemini).
+   De los cerrados, los de AW vacío/inválido reciben 0 en AW, sin llamar a Gemini
 6. Tickets con AW válido (~95%) → se dividen en lotes de 50
 7. 10 workers en paralelo envían cada lote a Gemini (Momento 1):
    - Gemini analiza el texto de AW de cada ticket
@@ -371,7 +385,7 @@ Versión resumida, una fila por ticket:
 
 ### Fase 4 — Interacción post-análisis (independientes entre sí)
 
-- **A) Descargar Excel:** Flask lee `.parquet` de Cloud Storage → genera `.xlsx` con 9 columnas → descarga en el navegador
+- **A) Descargar Excel:** Flask lee `.parquet` de Cloud Storage → genera `.xlsx` con 10 columnas → descarga en el navegador
 - **B) Descargar PDF:** ⚠️ pendiente de plantilla del líder
 - **C) Chat (Momento 2):** usuario escribe pregunta → Flask llama a Gemini con contexto del
   DataFrame (estadísticas, no datos crudos) + herramientas de function calling → Gemini decide
@@ -423,7 +437,7 @@ El reporte resume la información del Excel de salida y expone el análisis hech
 3. **Barra de progreso:** visible durante el procesamiento (SSE)
 4. **Botón "Descargar Excel":** habilitado tras análisis completo
 5. **Botón "Descargar reporte PDF":** ⚠️ pendiente de plantilla
-6. **KPIs rápidos:** tickets totales, score promedio, % con AW vacío
+6. **KPIs rápidos (siempre sobre los cerrados):** tickets evaluados, score promedio, % con AW vacío
 
 ### Panel de chat (drawer derecho)
 
@@ -440,6 +454,14 @@ El reporte resume la información del Excel de salida y expone el análisis hech
 Gráficas generadas por Python + Plotly tras el análisis. Plotly renderiza en el navegador con
 interactividad (hover, zoom) y botón de descarga como PNG integrado. Placeholder visible antes
 de procesar. Solo muestra el análisis actual (sin historial).
+
+**Selector de vista** (pestañas arriba de las gráficas, `/analysis/results?vista=…`):
+
+- **Cerrados** (por defecto): Cerrado + Resuelto → las 9 gráficas + Top 10 (calidad de documentación)
+- **No cerrados**: sin score → solo volumen: tickets por estado, por prioridad (pie) y por grupo
+  técnico (top 10, apilado por estado)
+
+Cambiar de vista no vuelve a llamar a Gemini: se filtra el mismo `.parquet`.
 
 Las gráficas son **100% Python/pandas** — Gemini no participa en su generación.
 
@@ -465,7 +487,7 @@ Las gráficas son **100% Python/pandas** — Gemini no participa en su generaci�
 | Columnas AL y AS                  | Descartadas (fórmulas CONCATENATE)                                 |
 | Columnas AI, AJ, AK               | Descartadas (82–90% similares a AP/AQ/AR; AR es el CI definitivo)  |
 | AK como fallback de AR            | No se usa                                                          |
-| Tickets evaluados                 | Todos los `Status` (Cerrado, Cancelado, Asignado, Pendiente, En curso) |
+| Tickets evaluados                 | Solo `Status` Cerrado/Resuelto; el resto sin score (vista "No cerrados") |
 | Tickets de prueba                 | Se evalúan normal (sin filtro por palabra clave)                   |
 | Formatos de entrada               | `.xlsx` y `.ods`                                                   |
 | AW sin letras ni dígitos (`.`, `-`) | Se trata como AW inválido (0 pts, sin llamar a Gemini)           |
@@ -490,7 +512,7 @@ Las gráficas son **100% Python/pandas** — Gemini no participa en su generaci�
 | Procesamiento                     | Asíncrono, lotes de 50, 10 workers paralelos, SSE progreso         |
 | Estado de sesión                  | Cloud Storage (`.parquet` por `session_id` UUID)                   |
 | Historial de análisis             | No requerido — solo análisis del archivo actual                    |
-| Output principal                  | Excel con 9 columnas definidas                                     |
+| Output principal                  | Excel con 10 columnas definidas (incluye `Status`)                 |
 | Output secundario                 | PDF (pendiente de plantilla del líder)                             |
 | Chat IA                           | Solo disponible tras procesar el Excel                             |
 | Chat IA — scope                   | Solo responde sobre datos del Excel procesado                      |

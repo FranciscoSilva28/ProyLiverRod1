@@ -69,3 +69,16 @@ def test_resumen(df):
     r = t.resumen(df)
     assert r["tickets"] == 3 and r["score_promedio"] == 80.7
     assert "ATS LIV" in r["valores_frecuentes"]["AssignedGroup"]
+
+
+def test_no_cerrados_sin_score_y_fuera_de_promedios(df):
+    import pandas as pd
+    df = df.copy()
+    df.loc[df["IncidentNumber"] == "INC2", ["evaluable"]] = False
+    for c in ["score_total", "score_dispositivo", "score_sintoma", "score_solucion"]:
+        df.loc[df["IncidentNumber"] == "INC2", c] = pd.NA
+    assert t.detalle_ticket(df, incident_number="INC2")["score_total"] is None
+    assert t.contar(df, filtros=[{"columna": "score_total", "operador": "<", "valor": 90}])["tickets"] == 1
+    r = t.resumen(df)
+    assert r["tickets_evaluados"] == 2 and r["tickets_no_evaluados"] == 1 and r["score_promedio"] == 92.5
+    assert t.top_tickets(df, n=3, orden="asc")["tickets"][-1]["score_total"] is None

@@ -40,6 +40,7 @@ def ev(incident, disp=True, sint=True, sol=True, txt="ok") -> EvaluacionTicket:
 def scored_df(rows: list[dict], evaluaciones: dict[str, EvaluacionTicket] | None = None) -> pd.DataFrame:
     """DataFrame final (como el .parquet) a partir de filas mínimas."""
     base = {c: "X" for c in COLS_TO_READ}
+    base["Status"] = "Cerrado"
     base["LastResolvedDate"] = None
     df = score_tiers(clean(pd.DataFrame([{**base, **r} for r in rows])))
     evaluaciones = evaluaciones or {}

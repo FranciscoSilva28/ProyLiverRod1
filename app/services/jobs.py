@@ -24,7 +24,7 @@ from app.core.schemas import EvaluacionTicket
 from app.services import evaluator, storage
 from app.services.cleaning import clean
 from app.services.excel_reader import InvalidInputFile, read_tickets
-from app.services.scoring import MissingEvaluations, apply_ai_results, compute_totals, score_tiers
+from app.services.scoring import MissingEvaluations, apply_ai_results, compute_totals, requiere_ia, score_tiers
 
 log = logging.getLogger(__name__)
 
@@ -94,14 +94,14 @@ def _run(app: Flask, session_id: str, source_path: Path) -> None:
         try:
             df = score_tiers(clean(read_tickets(source_path)))
 
-            to_eval = [_ticket_payload(r) for _, r in df[df["aw_valido"]].iterrows()]
+            to_eval = [_ticket_payload(r) for _, r in df[requiere_ia(df)].iterrows()]
             batch_size = cfg["BATCH_SIZE"]
             batches = [to_eval[i:i + batch_size] for i in range(0, len(to_eval), batch_size)]
             modo_ia = cfg["GEMINI_ENABLED"]
             fn = evaluator.evaluate_batch if modo_ia else evaluator.evaluate_batch_stub
 
             _set(session_id, estado="evaluando", total=len(to_eval), modo_ia=modo_ia,
-                 mensaje=f"Evaluando {len(to_eval):,} tickets con AW válido…")
+                 mensaje=f"Evaluando {len(to_eval):,} tickets cerrados con AW válido…")
 
             resultados: list[EvaluacionTicket] = []
             with ThreadPoolExecutor(max_workers=cfg["MAX_WORKERS"]) as pool:

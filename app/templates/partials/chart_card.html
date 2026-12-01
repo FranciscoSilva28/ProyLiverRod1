@@ -1,5 +1,5 @@
-{# Variables: id, titulo, subtitulo, icono, ancho (bool) #}
-<article class="card card-hover flex flex-col gap-gutter-md {{ 'md:col-span-2' if ancho }}">
+{# Variables: id, titulo, subtitulo, icono, ancho (bool), vista ("cerrados" | "abiertos" | "ambas") #}
+<article data-vista="{{ vista }}" class="card card-hover flex flex-col gap-gutter-md {{ 'md:col-span-2' if ancho }} {{ 'hidden' if vista == 'abiertos' }}">
   <header class="flex items-start gap-gutter-md">
     <span class="icon-chip"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">{{ icono }}</span></span>
     <div>

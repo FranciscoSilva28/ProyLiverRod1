@@ -10,8 +10,8 @@
 
 <div id="no-ai-banner" class="hidden mb-gutter-lg items-start gap-gutter-sm rounded-md border border-warning/40 bg-warning-container text-on-warning-container p-gutter-md text-body-md shadow-card animate-fade-up" role="status">
   <span class="material-symbols-outlined text-warning" aria-hidden="true">info</span>
-  <p><strong>Modo sin IA:</strong> Gemini aún no está configurado. Solo se calculan los puntos de Dispositivo por AP/AQ/AR;
-    Síntoma, Solución y la mención del dispositivo en AW quedan en 0.</p>
+  <p><strong>Modo sin IA:</strong> Gemini aún no está configurado. Solo se calculan los puntos de los Tiers
+    (AP/AQ/AR, AF/AG/AH y AM/AN/AO, máx. 57 pts); las fuentes de AW quedan en 0.</p>
 </div>
 
 <section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
@@ -110,23 +110,42 @@
     </div>
   </div>
 
+  {# Selector de vista: solo los cerrados/resueltos tienen score #}
+  <div id="view-tabs" role="tablist" aria-label="Vista del dashboard"
+       class="hidden mb-gutter-lg w-fit items-center gap-gutter-xs p-gutter-xs rounded-full bg-surface border border-outline-variant shadow-card">
+    {% for vista, etiqueta, icono in [("cerrados", "Cerrados", "task_alt"), ("abiertos", "No cerrados", "pending_actions")] %}
+    <button type="button" role="tab" data-vista="{{ vista }}" aria-selected="{{ 'true' if vista == 'cerrados' else 'false' }}"
+            class="view-tab inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full text-label-lg text-on-surface-variant
+                   hover:bg-surface-container-high transition-colors duration-state-change
+                   aria-selected:bg-primary aria-selected:text-on-primary aria-selected:hover:bg-primary
+                   focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">{{ icono }}</span>
+      {{ etiqueta }}
+      <span data-conteo="{{ vista }}" class="tabular-nums opacity-80"></span>
+    </button>
+    {% endfor %}
+  </div>
+
   <div id="charts-grid" class="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg">
+    {# vista: "cerrados", "abiertos" o "ambas" — la tarjeta solo se muestra en esa vista #}
     {% set cards = [
-      ("distribucion", "Distribución de scores", "Tickets por rango de score total (0–100)", "bar_chart", False),
-      ("cumplimiento", "Cumplimiento por dimensión", "% de puntos obtenidos sobre el máximo de cada dimensión", "rule", False),
-      ("prioridad", "Score promedio por prioridad", "¿Los tickets críticos están mejor documentados?", "priority_high", False),
-      ("producto", "Score promedio por tipo de producto", "Por familia de producto al cierre (AP)", "devices", False),
-      ("grupo", "Score promedio por grupo técnico", "Top 10 grupos con más tickets", "groups", False),
-      ("pie_prioridad", "Tickets por prioridad", "Volumen del archivo cargado", "donut_large", False),
-      ("heatmap", "Cumplimiento por grupo y dimensión", "Top 10 grupos · % de puntos obtenidos sobre el máximo", "grid_view", True),
-      ("aw_grupo", "AW con contenido vs vacío por grupo", "Distingue score 0 por AW vacío de score 0 por mala documentación", "edit_note", True),
-      ("temporal", "Evolución mensual del score", "Score promedio por mes de resolución (LastResolvedDate)", "show_chart", True),
+      ("distribucion", "Distribución de scores", "Tickets por rango de score total (0–100)", "bar_chart", False, "cerrados"),
+      ("cumplimiento", "Cumplimiento por dimensión", "% de puntos obtenidos sobre el máximo de cada dimensión", "rule", False, "cerrados"),
+      ("prioridad", "Score promedio por prioridad", "¿Los tickets críticos están mejor documentados?", "priority_high", False, "cerrados"),
+      ("producto", "Score promedio por tipo de producto", "Por familia de producto al cierre (AP)", "devices", False, "cerrados"),
+      ("grupo", "Score promedio por grupo técnico", "Top 10 grupos con más tickets", "groups", False, "cerrados"),
+      ("status", "Tickets no cerrados por estado", "Sin score: aún no tienen la solución documentada", "pending_actions", False, "abiertos"),
+      ("pie_prioridad", "Tickets por prioridad", "Volumen de la vista seleccionada", "donut_large", False, "ambas"),
+      ("heatmap", "Cumplimiento por grupo y dimensión", "Top 10 grupos · % de puntos obtenidos sobre el máximo", "grid_view", True, "cerrados"),
+      ("aw_grupo", "AW con contenido vs vacío por grupo", "Distingue score 0 por AW vacío de score 0 por mala documentación", "edit_note", True, "cerrados"),
+      ("temporal", "Evolución mensual del score", "Score promedio por mes de resolución (LastResolvedDate)", "show_chart", True, "cerrados"),
+      ("abiertos_grupo", "Tickets no cerrados por grupo técnico", "Top 10 grupos · desglose por estado", "groups", True, "abiertos"),
     ] %}
-    {% for id, titulo, subtitulo, icono, ancho in cards %}
+    {% for id, titulo, subtitulo, icono, ancho, vista in cards %}
       {% include "partials/chart_card.html" %}
     {% endfor %}
 
-    <article class="card md:col-span-2 flex flex-col gap-gutter-md">
+    <article data-vista="cerrados" class="card md:col-span-2 flex flex-col gap-gutter-md">
       <header class="flex items-start gap-gutter-md">
         <span class="icon-chip bg-error-container text-error"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">report</span></span>
         <div>

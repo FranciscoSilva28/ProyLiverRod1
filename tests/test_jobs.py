@@ -12,7 +12,7 @@ def write_input(tmp_path, n=4):
     rows = []
     for i in range(1, n + 1):
         r = {c: "X" for c in COLS_TO_READ}
-        r.update(IncidentNumber=f"INC{i}", RESOLUCION=f"nota {i}", LastResolvedDate=None)
+        r.update(IncidentNumber=f"INC{i}", RESOLUCION=f"nota {i}", LastResolvedDate=None, Status="Cerrado")
         rows.append(r)
     path = tmp_path / "input.xlsx"
     pd.DataFrame(rows).to_excel(path, index=False)
@@ -47,3 +47,25 @@ def test_job_reports_missing_columns(app, tmp_path):
     jobs._run(app, SID, path)
     p = jobs.get_progress(SID)
     assert p["estado"] == "error" and "Faltan columnas requeridas" in p["mensaje"]
+
+
+def test_job_sends_only_closed_tickets_to_gemini(app, tmp_path, monkeypatch):
+    enviados = []
+
+    def gemini(tickets):
+        enviados.extend(t["incident_number"] for t in tickets)
+        return EvaluacionLote(resultados=[ev(t["incident_number"]) for t in tickets])
+
+    monkeypatch.setattr(evaluator, "evaluate_batch", gemini)
+    path = write_input(tmp_path, n=3)
+    df = pd.read_excel(path)
+    df.loc[1, "Status"] = "Pendiente"
+    df.to_excel(path, index=False)
+
+    jobs._set(SID, estado="leyendo", procesados=0, total=0, mensaje="")
+    jobs._run(app, SID, path)
+
+    assert sorted(enviados) == ["INC1", "INC3"]
+    assert jobs.get_progress(SID)["total"] == 2
+    out = storage.load_dataframe(SID).set_index("IncidentNumber")
+    assert pd.isna(out.loc["INC2", "score_total"]) and out.loc["INC1", "score_total"] == 100

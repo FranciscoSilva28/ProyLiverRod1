@@ -1,4 +1,4 @@
-"""Las 10 gráficas de dashboards con Plotly (100% Python/pandas).
+"""Gráficas de dashboards con Plotly (100% Python/pandas), por vista: cerrados / abiertos.
 
 Paleta y layout base: ver LiverSystemDesign.md → "Chart palette (Plotly)".
 Estilo: solo líneas guía horizontales tenues, barras redondeadas, valores como etiquetas,
@@ -15,6 +15,7 @@ from app.core.constants import (
     COL_INCIDENT,
     COL_LAST_RESOLVED,
     COL_PRIORIDAD,
+    COL_STATUS,
     PTS_DISPOSITIVO_POR_FUENTE,
     PTS_SINTOMA,
     PTS_SOLUCION,
@@ -228,6 +229,7 @@ def top10_peores(df) -> list[dict]:
 
 
 def kpis(df) -> dict:
+    """KPIs del hero: siempre sobre los tickets evaluados (cerrados/resueltos)."""
     total = len(df)
     return {
         "tickets": total,
@@ -236,20 +238,81 @@ def kpis(df) -> dict:
     }
 
 
-def build_all(df: pd.DataFrame) -> dict:
-    """Devuelve {kpis, charts: {id: figura_plotly}, tabla}."""
-    return {
-        "kpis": kpis(df),
-        "charts": {
-            "distribucion": distribucion_scores(df),
-            "cumplimiento": cumplimiento_dimension(df),
-            "prioridad": score_por_prioridad(df),
-            "producto": score_por_producto(df),
-            "grupo": score_por_grupo(df),
-            "pie_prioridad": tickets_por_prioridad(df),
-            "heatmap": heatmap_grupo_dimension(df),
-            "aw_grupo": aw_por_grupo(df),
-            "temporal": evolucion_temporal(df),
-        },
-        "tabla": top10_peores(df),
+# --- Vista "No cerrados": inventario de pendientes (sin score) --------------------
+
+def tickets_por_status(df):
+    counts = df[COL_STATUS].fillna("SIN STATUS").value_counts().sort_values()
+    fig = go.Figure(go.Bar(x=counts.values, y=counts.index, orientation="h", marker_color=ROSA, width=0.6,
+                           hovertemplate="%{y}: %{x:,} tickets<extra></extra>",
+                           **_bar_text([int(v) for v in counts.values])))
+    return _layout(fig, horizontal=True, xaxis=dict(range=[0, max(counts.max(), 1) * 1.2]))
+
+
+def abiertos_por_grupo(df):
+    top = _top_grupos(df)
+    sub = df[_grupo(df).isin(top)]
+    tabla = pd.crosstab(_grupo(sub), sub[COL_STATUS].fillna("SIN STATUS"))
+    tabla = tabla.loc[tabla.sum(axis=1).sort_values().index]
+    estados = tabla.sum().sort_values(ascending=False).index
+    colores = ["#4A0030", "#8B005C", "#E10098", "#F7A8CE"] + [NEUTRO] * max(0, len(estados) - 4)
+    fig = go.Figure([
+        go.Bar(name=s, y=tabla.index, x=tabla[s], orientation="h", marker_color=c, width=0.6,
+               hovertemplate="%{y} · " + s + ": %{x:,}<extra></extra>")
+        for s, c in zip(estados, colores)
+    ])
+    fig = _layout(fig, height=ALTO_ANCHO, barmode="stack", showlegend=True,
+                  legend=dict(orientation="h", x=0, y=1.02, yanchor="bottom", font=dict(size=12), traceorder="normal"),
+                  margin=dict(l=8, r=24, t=36, b=8))
+    fig["layout"]["xaxis"].update(showgrid=True, gridcolor=GRID, griddash="dot", showticklabels=True)
+    fig["layout"]["yaxis"]["showgrid"] = False
+    return fig
+
+
+# --- Ensamblado por vista -----------------------------------------------------------
+
+VISTAS = ("cerrados", "abiertos")
+
+
+def _vacia(df: pd.DataFrame, fn):
+    return fn(df) if len(df) else None
+
+
+def build_all(df: pd.DataFrame, vista: str = "cerrados") -> dict:
+    """Devuelve {vista, conteos, kpis, charts: {id: figura_plotly | None}, tabla}.
+
+    - cerrados: tickets Cerrado/Resuelto (los únicos con score) → las 9 gráficas + Top 10.
+    - abiertos: el resto (sin score) → solo gráficas de volumen.
+    Los KPIs siempre describen los cerrados.
+    """
+    if vista not in VISTAS:
+        raise ValueError(f"Vista no válida: {vista!r}")
+    abiertos = df[~df["evaluable"]]
+    # Los cerrados nunca tienen score vacío: int normal en vez de Int64 nullable para Plotly/JSON
+    cerrados = df[df["evaluable"]].astype({c: int for c in ["score_total", *DIMENSIONES]})
+    data = {
+        "vista": vista,
+        "conteos": {"cerrados": len(cerrados), "abiertos": len(abiertos)},
+        "kpis": kpis(cerrados),
     }
+    if vista == "abiertos":
+        data["charts"] = {
+            "status": _vacia(abiertos, tickets_por_status),
+            "pie_prioridad": _vacia(abiertos, tickets_por_prioridad),
+            "abiertos_grupo": _vacia(abiertos, abiertos_por_grupo),
+        }
+        data["tabla"] = []
+        return data
+
+    data["charts"] = {
+        "distribucion": _vacia(cerrados, distribucion_scores),
+        "cumplimiento": _vacia(cerrados, cumplimiento_dimension),
+        "prioridad": _vacia(cerrados, score_por_prioridad),
+        "producto": _vacia(cerrados, score_por_producto),
+        "grupo": _vacia(cerrados, score_por_grupo),
+        "pie_prioridad": _vacia(cerrados, tickets_por_prioridad),
+        "heatmap": _vacia(cerrados, heatmap_grupo_dimension),
+        "aw_grupo": _vacia(cerrados, aw_por_grupo),
+        "temporal": _vacia(cerrados, evolucion_temporal),
+    }
+    data["tabla"] = top10_peores(cerrados)
+    return data

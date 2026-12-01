@@ -51,8 +51,9 @@ def _mask(df: pd.DataFrame, filtros: list[dict] | None) -> pd.Series:
             except (TypeError, ValueError):
                 raise FiltroInvalido(f"Valor numérico inválido para {col}: {valor!r}") from None
             serie = df[col]
-            mask &= {"=": serie == v, "!=": serie != v, ">": serie > v, ">=": serie >= v,
-                     "<": serie < v, "<=": serie <= v}[op]
+            m = {"=": serie == v, "!=": serie != v, ">": serie > v, ">=": serie >= v,
+                 "<": serie < v, "<=": serie <= v}[op]
+            mask &= m.fillna(False).astype(bool)  # score vacío (no cerrado) nunca cumple
         else:  # booleanas
             if op not in {"=", "!="}:
                 raise FiltroInvalido(f"Operador {op!r} no válido para {col}. Usa '=' o '!='")
@@ -90,6 +91,7 @@ def promedio_por(df: pd.DataFrame, columna: str, metrica: str = "score_total",
         raise FiltroInvalido(f"Métrica no válida. Usa: {', '.join(NUMERICAS)}")
     sub = df[_mask(df, filtros)]
     g = sub.groupby(sub[columna].fillna("SIN DATO"))[metrica].agg(["mean", "count"])
+    g = g[g["count"] > 0]  # grupos solo con tickets no evaluados (sin score) no tienen promedio
     g = g.sort_values("count", ascending=False).head(MAX_GRUPOS)
     return {
         "metrica": metrica,
@@ -109,7 +111,7 @@ def top_tickets(df: pd.DataFrame, n: int = 10, orden: str = "asc", metrica: str 
         [metrica, "PRIORIDAD", COL_INCIDENT], ascending=[orden != "desc", True, True], na_position="last"
     ).head(n)
     return {"tickets": [
-        {"incident_number": r[COL_INCIDENT], metrica: int(r[metrica]),
+        {"incident_number": r[COL_INCIDENT], metrica: _num(r[metrica]),
          "prioridad": _txt(r["PRIORIDAD"]), "grupo": _txt(r["AssignedGroup"])}
         for _, r in sub.iterrows()
     ]}
@@ -125,7 +127,7 @@ def detalle_ticket(df: pd.DataFrame, incident_number: str) -> dict:
     return {
         "incident_number": r[COL_INCIDENT],
         **{c: _txt(r[c]) for c in CATEGORICAS},
-        **{c: int(r[c]) for c in NUMERICAS},
+        **{c: _num(r[c]) for c in NUMERICAS},  # None = no evaluado (ticket no cerrado)
         "nota_solucion_aw": aw[:MAX_TEXTO_AW] + ("…" if len(aw) > MAX_TEXTO_AW else ""),
         "justificacion_dispositivo": r["justificacion_dispositivo"],
         "justificacion_sintoma": r["justificacion_sintoma"],
@@ -137,14 +139,24 @@ def _txt(v) -> str:
     return "" if v is None or (not isinstance(v, str) and pd.isna(v)) else str(v)
 
 
+def _num(v) -> int | None:
+    return None if pd.isna(v) else int(v)
+
+
 def resumen(df: pd.DataFrame, valores_por_columna: int = 15) -> dict:
-    """Contexto inicial del chat: totales y valores exactos disponibles para filtrar."""
-    total = len(df)
+    """Contexto inicial del chat: totales y valores exactos disponibles para filtrar.
+
+    Promedios y % de AW vacío se calculan solo sobre los tickets evaluados (Cerrado/Resuelto)."""
+    ev = df[df["evaluable"]]
+    n = len(ev)
     return {
-        "tickets": total,
-        "score_promedio": round(float(df["score_total"].mean()), 1) if total else 0,
-        "promedios_por_dimension": {c: round(float(df[c].mean()), 1) if total else 0 for c in NUMERICAS[1:]},
-        "porcentaje_aw_vacio": round(float((~df["aw_valido"]).mean() * 100), 1) if total else 0,
+        "tickets": len(df),
+        "tickets_evaluados": n,
+        "tickets_no_evaluados": len(df) - n,
+        "tickets_por_status": {k: int(v) for k, v in df["Status"].fillna("SIN STATUS").value_counts().items()},
+        "score_promedio": round(float(ev["score_total"].mean()), 1) if n else 0,
+        "promedios_por_dimension": {c: round(float(ev[c].mean()), 1) if n else 0 for c in NUMERICAS[1:]},
+        "porcentaje_aw_vacio": round(float((~ev["aw_valido"]).mean() * 100), 1) if n else 0,
         "valores_frecuentes": {
             c: df[c].fillna("SIN DATO").value_counts().head(valores_por_columna).index.tolist()
             for c in CATEGORICAS

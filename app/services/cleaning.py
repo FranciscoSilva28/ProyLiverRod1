@@ -6,10 +6,12 @@ from app.core.constants import (
     COL_INCIDENT,
     COL_LAST_RESOLVED,
     COL_RESOLUCION,
+    COL_STATUS,
     COLS_TIER,
     FORMULA_PREFIX,
     INVALID_VALUES,
     LAST_RESOLVED_FORMAT,
+    STATUS_EVALUABLES,
 )
 
 
@@ -45,7 +47,8 @@ def _parse_dates(series: pd.Series) -> pd.Series:
 
 
 def clean(df: pd.DataFrame) -> pd.DataFrame:
-    """Normaliza Tiers, limpia AW y fechas, y agrega la columna booleana `aw_valido`."""
+    """Normaliza Tiers, limpia AW y fechas, y agrega las columnas booleanas `aw_valido` y
+    `evaluable` (Status Cerrado/Resuelto: el único caso que recibe score)."""
     df = df.copy()
 
     df[COL_INCIDENT] = df[COL_INCIDENT].str.strip()
@@ -55,6 +58,9 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
 
     df[COL_RESOLUCION] = df[COL_RESOLUCION].str.strip()
     df["aw_valido"] = df[COL_RESOLUCION].map(is_valid_aw).astype(bool)
+
+    status = df[COL_STATUS].map(lambda v: " ".join(str(v).split()).upper() if is_valid(v) else "")
+    df["evaluable"] = status.isin(STATUS_EVALUABLES).astype(bool)
 
     df[COL_LAST_RESOLVED] = _parse_dates(df[COL_LAST_RESOLVED])
 

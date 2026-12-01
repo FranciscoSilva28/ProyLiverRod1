@@ -28,7 +28,7 @@ COL_RESOLUCION = "RESOLUCION"  # AW — columna principal
 
 # Solo para dashboards y chat
 COL_LAST_RESOLVED = "LastResolvedDate"  # formato en el export: "05/07/2026, 12:05:22 PM" (MM/DD/YYYY)
-COL_STATUS = "Status"  # se evalúan TODOS los estados (Cerrado, Cancelado, Asignado, ...)
+COL_STATUS = "Status"  # solo STATUS_EVALUABLES reciben score (ver Scoring)
 COLS_DASHBOARD = ["AssignedSupportOrganization", "AssignedGroup", COL_LAST_RESOLVED, COL_STATUS]
 LAST_RESOLVED_FORMAT = "%m/%d/%Y, %I:%M:%S %p"
 
@@ -64,6 +64,11 @@ PTS_SOLUCION = PTS_SOLUCION_POR_TIER * 3 + PTS_SOLUCION_AW  # 50
 
 JUSTIFICACION_AW_VACIO = "AW sin contenido válido"
 
+# Solo los tickets cerrados tienen la solución documentada: el resto (Asignado, Pendiente,
+# En curso, Cancelado…) no recibe score ni va a Gemini. Comparación en MAYÚSCULAS.
+STATUS_EVALUABLES = {"CERRADO", "RESUELTO"}
+JUSTIFICACION_NO_EVALUABLE = "No evaluado: ticket en estado {status}."
+
 # Nombres cortos de los Tiers para las justificaciones
 CLOSURE_SHORT_NAMES = dict(zip(COLS_CLOSURE_PRODUCT, ["AP", "AQ", "AR"]))
 CATEGORIZATION_SHORT_NAMES = dict(zip(COLS_CATEGORIZATION, ["AF", "AG", "AH"]))
@@ -73,6 +78,7 @@ RESOLUTION_SHORT_NAMES = dict(zip(COLS_RESOLUTION, ["AM", "AN", "AO"]))
 
 OUTPUT_COLUMNS = [
     "IncidentNumber",
+    "Status",
     "Dispositivo",
     "score_total",
     "score_dispositivo",

@@ -83,6 +83,8 @@ def load_dataframe(session_id: str) -> pd.DataFrame | None:
         if not path.exists():
             return None
         df = pd.read_parquet(path)
+    if "evaluable" not in df.columns:
+        return None  # análisis de una versión anterior (sin regla de Status): hay que re-analizar
     _cache_put(sid, df)
     return df
 
