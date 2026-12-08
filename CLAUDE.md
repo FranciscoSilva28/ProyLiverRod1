@@ -9,7 +9,8 @@ evalúa la calidad de la documentación con IA y genera reportes con la puntuaci
 
 - **Backend:** Python + Flask
 - **Lectura/escritura Excel:** pandas + openpyxl
-- **Agente IA:** `gemini-2.0-flash` vía `google-genai` (⚠️ modelo pendiente de confirmar — ver Pendientes)
+- **Agente IA:** `gemini-2.0-flash` vía `google-genai` (⚠️ modelo pendiente de confirmar — ver Pendientes);
+  motor del evaluador intercambiable con modelo local vía **Ollama** (`EVALUATOR_BACKEND`)
 - **Validación de outputs IA:** pydantic + structured outputs
 - **Procesamiento asíncrono:** lotes concurrentes con workers (`concurrent.futures`)
 - **Gráficas / dashboards:** Plotly
@@ -24,11 +25,14 @@ evalúa la calidad de la documentación con IA y genera reportes con la puntuaci
 .venv\Scripts\activate                     # entorno virtual
 python run.py                              # servidor en http://127.0.0.1:5000
 python -m pytest -q                        # tests
+python scripts/calibrar_aw.py --motor ollama --modelo qwen3:30b-a3b   # calibración vs etiquetas manuales
 tools\tailwindcss.exe -c tailwind.config.js -i app/static/css/input.css -o app/static/css/output.css --minify
 ```
 
 - `tools/tailwindcss.exe` es el ejecutable standalone de Tailwind v3.4.17 (no está en git). Recompilar el CSS tras cambiar clases en templates o JS (agregar `--watch` mientras se trabaja en la UI).
-- Sin `GCP_PROJECT` en `.env` la app corre en **modo sin IA**: solo puntúa AP/AQ/AR y la UI muestra un aviso.
+- Sin `GCP_PROJECT` ni `GEMINI_API_KEY` en `.env` la app corre en **modo sin IA**: solo puntúan los Tiers (máx. 57) y la UI muestra un aviso.
+- Motor del evaluador: `EVALUATOR_BACKEND=gemini|ollama|stub` (vacío = automático). Mismo prompt y schema en ambos;
+  el chat siempre usa Gemini. Con Ollama en CPU usar `BATCH_SIZE=5` y `MAX_WORKERS=1`. Ver `.env.example`.
 - En local, las sesiones se guardan en `data/sessions/<session_id>/` (excluido de git).
 
 ---
@@ -99,8 +103,8 @@ compensar (5 pts) si AW menciona el CI.
 
 ### Campo RESOLUCION (AW)
 
-- **63,323 tickets** con AW válido (95%) — estos pasan por Gemini
-- **3,329 tickets** con AW vacío/inválido (5%) — score 0 automático, sin llamar a Gemini
+- **63,323 tickets** con AW válido (95%); con la regla de Status solo van a la IA los **62,924** cerrados/resueltos con AW válido
+- **3,329 tickets** con AW vacío/inválido (5%) — 0 en AW automático, sin llamar a Gemini
 
 ### Cobertura por columna
 
@@ -254,7 +258,7 @@ separados y sin compartir estado entre sí.
 - **Input por lote:** lista de tickets con `incident_number`, texto de AW, valores de AF/AG/AH,
   AM/AN/AO, AP/AQ/AR, y el contenido de `GestionAtencionIncidentes.md`
 - **Output:** `EvaluacionLote` con scores booleanos + justificaciones por ticket
-- **Volumen:** ~1,267 lotes de 50 tickets (solo los 63,323 con AW válido), 10 workers en paralelo
+- **Volumen:** ~1,259 lotes de 50 tickets (62,924 cerrados/resueltos con AW válido), 10 workers en paralelo
 - La evaluación **no es solo presencia de texto** — verifica relevancia y especificidad técnica
 
 ### Momento 2 — Chat analítico (post-procesamiento)
@@ -399,7 +403,8 @@ Incluye todos los tickets; los no cerrados con scores vacíos y justificación "
 - Tiempo estimado: 5–15 minutos según latencia de Gemini
 - Fallo de un lote → reintento automático solo de ese lote (máx. 3 intentos)
 - Progreso en tiempo real vía SSE (Server-Sent Events)
-- DataFrame parcial se guarda incrementalmente en Cloud Storage — el proceso es retomable
+- ⚠️ **Pendiente:** guardar el JSON crudo de cada lote para que el proceso sea retomable (hoy NO lo es:
+  si se cae, se reinicia completo). Sirve también para auditoría y para recalcular sin volver a llamar al modelo
 
 ### Estado de sesión — Cloud Storage
 
@@ -529,6 +534,58 @@ Las gráficas son **100% Python/pandas** — Gemini no participa en su generaci�
 | Chat — ubicación                  | Drawer derecho de 420px; botón "Abrir chat" en el navbar           |
 
 ---
+
+## Set de validación (calibración del evaluador)
+
+- `data/evaluacionAWmanual.ods`: 49 tickets reales con AW etiquetado a mano (Sí/No por dimensión +
+  justificación). Distribución de "Sí": Dispositivo 11, Síntoma 6, Solución 32.
+- `scripts/calibrar_aw.py` corre esos tickets por el motor elegido (con los Tiers del `.parquet` más reciente
+  como contexto) y reporta coincidencia, kappa y aciertos por clase; el detalle va a `data/calibracion/`.
+- Síntoma está desbalanceado (6 de 49 "Sí"): no basta la coincidencia, revisar `si_detectados_%` y kappa.
+- Reglas derivadas del etiquetado (aplicar al prompt cuando se confirmen): una acción genérica (despliegue,
+  reinicio, ajuste, validación) sin decir qué se desplegó/reinició/ajustó o qué corrigió **no** cumple Solución.
+
+## Motores de IA, privacidad y modelos locales
+
+- **Vertex AI (`GCP_PROJECT`)** es el destino de producción (cuenta empresarial, pendiente #4). Gana sobre la API key.
+- **`GEMINI_API_KEY` (AI Studio)** solo para pruebas. En el plan gratuito Google puede usar los datos enviados:
+  no mandar tickets reales sin autorización del líder. Con la key puesta, dejar `EVALUATOR_BACKEND=stub` para que
+  "Analizar" no envíe los ~63k tickets (y no choque con la cuota); la calibración usa `--motor gemini` explícito.
+  La key va solo en `.env` (nunca en `.env.example`, nunca en el chat).
+- **Ollama (local)**: nada sale de la laptop. Equipo del usuario: ThinkPad, Core Ultra 5, 32 GB RAM, sin GPU NVIDIA
+  (corre en CPU). Instalado: `qwen3:30b-a3b` (MoE, ~18 GB, mejor balance calidad/velocidad en CPU).
+  Alternativas: `gpt-oss:20b` (MoE, poner razonamiento bajo), `gemma3:12b`; densos de 27–32B caben pero son muy lentos.
+  Viable para calibrar (49 tickets); NO para los 63k en CPU (días/semanas). `OLLAMA_THINK=false` desactiva el
+  modo de razonamiento de Qwen3.
+- **Descartado por ahora:** fine-tuning (requiere cientos de etiquetas) y Google Colab gratuito (cuenta personal →
+  problema de privacidad; no sirve como servidor). Colab Enterprise/Workbench requiere la misma cuenta GCP.
+- **Estimación de tokens del análisis completo** (para presupuesto): ~9M de entrada y ~4–6M de salida por corrida.
+  Las justificaciones son ~80% de la salida: acortarlas (≤10 palabras o solo cuando no cumple) reduce tiempo y costo.
+
+### Qué recibe el evaluador
+
+`jobs._ticket_payload` arma por ticket `{incident_number, categorizacion[3], resolucion_tiers[3],
+producto_cierre[3], resolucion}`; `evaluator` lo serializa con `json.dumps` en el mensaje del usuario, después del
+system prompt (`evaluator_system.md` + `GestionAtencionIncidentes.md`). La respuesta es JSON forzado al schema
+`EvaluacionLote` (Gemini: `response_schema`; Ollama: `format`) y se valida con pydantic. En calibración las
+etiquetas humanas **nunca** se envían al modelo. Salida de `calibrar_aw.py`: tabla en consola (coincidencia,
+kappa, Sí detectados, No acertados, tiempo y estimado para 63k) + Excel con hojas Resumen / Discrepancias / Detalle.
+
+## Estado actual y próximos pasos
+
+1. **Correr la calibración base** con el prompt actual (aún no corrida):
+   `python scripts/calibrar_aw.py --motor ollama --modelo qwen3:30b-a3b --limite 5` → luego los 49 completos.
+   Después, Gemini con API key si el líder lo autoriza, y comparar.
+2. Revisar la hoja Discrepancias → agregar reglas al prompt (ej. "acción genérica no cumple Solución") y re-medir.
+3. Según el tiempo medido: acortar justificaciones.
+4. Implementar JSON crudo por lote (retomable) antes del análisis completo con Gemini.
+5. Pendientes de decisión: `NO APLICA` (AG) y `GENERAL` (AH) ¿inválidos?; borrar `input.xlsx` tras procesar;
+   Dockerfile + Cloud Run (compilar Tailwind en el build).
+
+Notas de trabajo:
+
+- Los `.parquet` anteriores a la regla de Status (sin columna `evaluable`) se ignoran: hay que re-analizar.
+- El usuario hace `git add/commit/push` manualmente: darle los comandos, no ejecutarlos.
 
 ## Documento de referencia del estándar
 
