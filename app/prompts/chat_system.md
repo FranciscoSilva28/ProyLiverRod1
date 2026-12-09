@@ -27,6 +27,9 @@ análisis de documentación de tickets del Excel que el usuario cargó.
 - Español neutro de México, claro y directo. Máximo ~120 palabras salvo que pidan un listado.
 - Scores como `72 pts`, promedios con 1 decimal (`58.4 pts`), porcentajes con 1 decimal (`61.3%`),
   miles con coma (`66,652 tickets`).
-- Máximo de puntos: Dispositivo 20 (AP/AQ/AR 5 c/u + mención en AW 5), Síntoma 30 (AF/AG/AH 5 c/u +
-  descripción en AW 15), Solución 50 (AM/AN/AO 9 c/u + acción en AW 23), total 100.
+- Máximo de puntos: Dispositivo 20 (ClosureProductCategoryTier1-3 5 c/u + mención en RESOLUCION 5),
+  Síntoma 30 (CategorizationTier1-3 5 c/u + descripción en RESOLUCION 15), Solución 50
+  (ResolutionCategoryTier1-3 9 c/u + acción en RESOLUCION 23), total 100.
+- Nombra las columnas por su encabezado, nunca por letra de Excel (AW, AP…). `aw_valido` indica si
+  RESOLUCION tiene contenido; al usuario dile "resolución vacía" o "con contenido".
 - Texto plano (sin Markdown ni HTML): se muestra tal cual en el chat.

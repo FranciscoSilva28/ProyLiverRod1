@@ -180,10 +180,10 @@ def aw_por_grupo(df):
     tabla = pd.crosstab(_grupo(sub), sub["aw_valido"]).reindex(columns=[True, False], fill_value=0)
     tabla = tabla.loc[tabla.sum(axis=1).sort_values().index]
     fig = go.Figure([
-        go.Bar(name="AW con contenido", y=tabla.index, x=tabla[True], orientation="h", marker_color=PRIMARY, width=0.6,
-               hovertemplate="%{y}: %{x:,} con AW<extra></extra>"),
-        go.Bar(name="AW vacío / inválido", y=tabla.index, x=tabla[False], orientation="h", marker_color=NEUTRO, width=0.6,
-               hovertemplate="%{y}: %{x:,} sin AW<extra></extra>"),
+        go.Bar(name="Resolución con contenido", y=tabla.index, x=tabla[True], orientation="h", marker_color=PRIMARY, width=0.6,
+               hovertemplate="%{y}: %{x:,} con resolución<extra></extra>"),
+        go.Bar(name="Resolución vacía / inválida", y=tabla.index, x=tabla[False], orientation="h", marker_color=NEUTRO, width=0.6,
+               hovertemplate="%{y}: %{x:,} sin resolución<extra></extra>"),
     ])
     fig = _layout(fig, height=ALTO_ANCHO, barmode="stack", showlegend=True,
                   legend=dict(orientation="h", x=0, y=1.02, yanchor="bottom", font=dict(size=12), traceorder="normal"),

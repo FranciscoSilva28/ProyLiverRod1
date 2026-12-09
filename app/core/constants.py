@@ -62,17 +62,19 @@ PTS_SOLUCION_POR_TIER = 9       # AM, AN, AO (Python) → máx. 27
 PTS_SOLUCION_AW = 23            # AW documenta la acción específica (Gemini)
 PTS_SOLUCION = PTS_SOLUCION_POR_TIER * 3 + PTS_SOLUCION_AW  # 50
 
-JUSTIFICACION_AW_VACIO = "AW sin contenido válido"
+JUSTIFICACION_AW_VACIO = "Sin contenido válido"  # se muestra tras el prefijo "RESOLUCION: "
 
 # Solo los tickets cerrados tienen la solución documentada: el resto (Asignado, Pendiente,
 # En curso, Cancelado…) no recibe score ni va a Gemini. Comparación en MAYÚSCULAS.
 STATUS_EVALUABLES = {"CERRADO", "RESUELTO"}
 JUSTIFICACION_NO_EVALUABLE = "No evaluado: ticket en estado {status}."
 
-# Nombres cortos de los Tiers para las justificaciones
-CLOSURE_SHORT_NAMES = dict(zip(COLS_CLOSURE_PRODUCT, ["AP", "AQ", "AR"]))
-CATEGORIZATION_SHORT_NAMES = dict(zip(COLS_CATEGORIZATION, ["AF", "AG", "AH"]))
-RESOLUTION_SHORT_NAMES = dict(zip(COLS_RESOLUTION, ["AM", "AN", "AO"]))
+# Nivel de cada Tier para las justificaciones. Los textos visibles usan el encabezado del Excel, nunca la
+# letra de la columna: la posición puede cambiar entre exports, el encabezado no.
+NIVELES = ["Tier1", "Tier2", "Tier3"]
+CLOSURE_SHORT_NAMES = dict(zip(COLS_CLOSURE_PRODUCT, NIVELES))
+CATEGORIZATION_SHORT_NAMES = dict(zip(COLS_CATEGORIZATION, NIVELES))
+RESOLUTION_SHORT_NAMES = dict(zip(COLS_RESOLUTION, NIVELES))
 
 # --- Excel de salida (orden exacto) ------------------------------------------------
 

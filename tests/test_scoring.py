@@ -40,7 +40,7 @@ def test_sources_are_independent():
     assert row.score_dispositivo == 10
     assert row.score_solucion == 27  # AM/AN/AO válidos, AW no cumple
     assert row.score_total == 10 + 30 + 27
-    assert row.justificacion_dispositivo.startswith("AP/AQ/AR: 2 de 3 válidos (sin dato: AQ).")
+    assert row.justificacion_dispositivo.startswith("ClosureProductCategoryTier: 2 de 3 válidos (sin dato: Tier2).")
     assert row.Dispositivo == "LAPTOP"
 
 
@@ -48,8 +48,8 @@ def test_aw_invalid_gets_zero_without_gemini():
     df = make_df([{"IncidentNumber": "INC1", "RESOLUCION": "."}])
     row = run(df, []).iloc[0]
     assert (row.score_dispositivo, row.score_sintoma, row.score_solucion) == (15, 15, 27)
-    assert row.justificacion_sintoma == "AF/AG/AH: 3 de 3 válidos. AW: " + JUSTIFICACION_AW_VACIO
-    assert row.justificacion_solucion == "AM/AN/AO: 3 de 3 válidos. AW: " + JUSTIFICACION_AW_VACIO
+    assert row.justificacion_sintoma == "CategorizationTier: 3 de 3 válidos. RESOLUCION: " + JUSTIFICACION_AW_VACIO
+    assert row.justificacion_solucion == "ResolutionCategoryTier: 3 de 3 válidos. RESOLUCION: " + JUSTIFICACION_AW_VACIO
 
 
 def test_missing_ai_result_raises():
@@ -71,7 +71,7 @@ def test_sintoma_tiers_score_independently_of_aw():
     }])
     row = run(df, [ev("INC1", disp=False, sint=True, sol=False)]).iloc[0]
     assert row.score_sintoma == 5 + 15  # AF + AW
-    assert row.justificacion_sintoma == "AF/AG/AH: 1 de 3 válidos (sin dato: AG, AH). AW: s"
+    assert row.justificacion_sintoma == "CategorizationTier: 1 de 3 válidos (sin dato: Tier2, Tier3). RESOLUCION: s"
 
 
 def test_sintoma_without_tiers_only_aw_points():
@@ -90,7 +90,7 @@ def test_solucion_tiers_9_pts_each_plus_aw_23():
     }])
     row = run(df, [ev("INC1", sol=True)]).iloc[0]
     assert row.score_solucion == 9 + 23
-    assert row.justificacion_solucion == "AM/AN/AO: 1 de 3 válidos (sin dato: AN, AO). AW: o"
+    assert row.justificacion_solucion == "ResolutionCategoryTier: 1 de 3 válidos (sin dato: Tier2, Tier3). RESOLUCION: o"
     assert run(df, [ev("INC1", sol=False)]).iloc[0].score_solucion == 9
 
 

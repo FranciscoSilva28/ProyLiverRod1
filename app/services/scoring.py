@@ -23,6 +23,7 @@ from app.core.constants import (
     CLOSURE_SHORT_NAMES,
     COL_CI,
     COL_INCIDENT,
+    COL_RESOLUCION,
     COL_STATUS,
     JUSTIFICACION_AW_VACIO,
     JUSTIFICACION_NO_EVALUABLE,
@@ -39,7 +40,7 @@ from app.core.schemas import EvaluacionTicket
 @dataclass(frozen=True)
 class Dimension:
     nombre: str              # sufijo de columnas: score_<nombre>, justificacion_<nombre>
-    tiers: dict[str, str]    # columna → nombre corto (AP, AF, AM…)
+    tiers: dict[str, str]    # encabezado → nivel (Tier1, Tier2, Tier3)
     pts_tier: int
     campo_ia: str            # booleano de EvaluacionTicket
     pts_aw: int
@@ -71,10 +72,11 @@ def score_tiers(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _describe(valid_row: pd.Series, nombres: dict[str, str]) -> str:
-    """Ej.: 'AF/AG/AH: 1 de 3 válidos (sin dato: AG, AH).'"""
+    """Ej.: 'CategorizationTier: 1 de 3 válidos (sin dato: Tier2, Tier3).'"""
     n = int(valid_row.sum())
     faltan = [nombres[c] for c in nombres if not valid_row[c]]
-    texto = f"{'/'.join(nombres.values())}: {n} de {len(nombres)} válidos"
+    grupo = next(iter(nombres)).rstrip("123")  # 'CategorizationTier1' → 'CategorizationTier'
+    texto = f"{grupo}: {n} de {len(nombres)} válidos"
     return texto + (f" (sin dato: {', '.join(faltan)})." if faltan else ".")
 
 
@@ -103,7 +105,7 @@ def apply_ai_results(df: pd.DataFrame, resultados: list[EvaluacionTicket]) -> pd
 
 
 def compute_totals(df: pd.DataFrame) -> pd.DataFrame:
-    """score_<dim> = Tiers + AW; score_total = suma; justificacion_<dim> = Tiers + ' AW: ' + Gemini.
+    """score_<dim> = Tiers + AW; score_total = suma; justificacion_<dim> = Tiers + ' RESOLUCION: ' + Gemini.
 
     Tickets no evaluables (no cerrados): scores vacíos (<NA>, quedan fuera de todo promedio) y
     justificación 'No evaluado: ticket en estado …'.
@@ -118,7 +120,7 @@ def compute_totals(df: pd.DataFrame) -> pd.DataFrame:
         score = (df[f"pts_{d.nombre}_tiers"] + aw_pts).astype("Int64")
         score[no_eval] = pd.NA
         df[f"score_{d.nombre}"] = score
-        just = df[f"_{d.nombre}_texto"] + " AW: " + df[f"_{d.nombre}_aw"].astype(str)
+        just = df[f"_{d.nombre}_texto"] + f" {COL_RESOLUCION}: " + df[f"_{d.nombre}_aw"].astype(str)
         df[f"justificacion_{d.nombre}"] = just.where(~no_eval, texto_no_eval)
         df.loc[no_eval, d.campo_ia] = False
         temporales += [f"_{d.nombre}_texto", f"_{d.nombre}_aw"]

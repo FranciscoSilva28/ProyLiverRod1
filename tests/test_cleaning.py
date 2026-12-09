@@ -21,6 +21,32 @@ def test_aw_without_content(value):
     assert is_valid_aw(value) is (value == "PRUEBA ")
 
 
+@pytest.mark.parametrize("value, esperado", [
+    ("===\nHola ! Te comparto el estatus: Se cambia Disco duro", True),   # separador de plantilla
+    ("=======================\nDispositivo / Componente: POS Movil", True),
+    ("  ===Contacto: Alejandro Medel.Status: Resuelto", True),
+    ("=CONCATENATE(A1,B1)", False),  # un solo '=' sigue siendo fórmula sin evaluar
+    ("=====", False),                # solo separador, sin contenido
+    ("=== \n SIN DATOS", False),
+])
+def test_aw_with_separator_line(value, esperado):
+    assert is_valid_aw(value) is esperado
+
+
+def test_excel_cells_starting_with_equals_are_literal_text():
+    import openpyxl
+
+    from app.services.excel_writer import as_literal_text
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws["A1"] = "===\nHola ! Se cambia Disco duro"
+    ws["A2"] = "texto normal"
+    as_literal_text(ws)
+    assert ws["A1"].data_type == "s" and ws["A1"].value.startswith("===")
+    assert ws["A2"].data_type == "s"
+
+
 def make_df(**overrides) -> pd.DataFrame:
     row = {c: "X" for c in COLS_TO_READ}
     row.update({"IncidentNumber": " INC1 ", "LastResolvedDate": "05/07/2026, 12:05:22 PM", "RESOLUCION": "Se cambió el cargador"})

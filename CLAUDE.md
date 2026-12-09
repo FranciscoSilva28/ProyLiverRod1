@@ -165,6 +165,11 @@ Los siguientes valores se tratan como **dato faltante** en AP, AQ, AR, AM, AN, A
 La comparación ignora mayúsculas y espacios sobrantes: `sin datos`, ` SIN DATOS ` y `SIN  DATOS`
 (doble espacio — 167 casos en AR del archivo real) son inválidos.
 
+**AW con separador `===`:** en AW (no en Tiers) dos o más `=` al inicio son una línea separadora de plantilla
+(`===\nHola ! Te comparto…`, 223 tickets cerrados en el archivo real): se ignoran y se evalúa el resto.
+Un solo `=` sigue siendo fórmula → inválido. Los Excels generados escriben como texto toda celda que empiece
+con `=` (`excel_writer.as_literal_text`).
+
 ---
 
 ## Lógica de scoring (0–100 puntos por ticket)
@@ -226,7 +231,7 @@ Misma lógica que Dispositivo: cada fuente se evalúa por separado.
 
 Si AW está vacío o contiene un valor inválido (en un ticket evaluable): las fuentes AW de las tres dimensiones = 0
 automáticamente, **sin llamar a Gemini**. Los Tiers sí suman (máx. 15 + 15 + 27 = 57 pts).
-En cada justificación, `"AW sin contenido válido"` va después del resultado de los Tiers.
+En cada justificación, `"RESOLUCION: Sin contenido válido"` va después del resultado de los Tiers.
 
 ### Resumen de fórmulas
 
@@ -498,7 +503,8 @@ Las gráficas son **100% Python/pandas** — Gemini no participa en su generaci�
 | AW sin letras ni dígitos (`.`, `-`) | Se trata como AW inválido (0 pts, sin llamar a Gemini)           |
 | Formato `LastResolvedDate`        | `MM/DD/YYYY, hh:mm:ss AM/PM` (ej: `05/07/2026, 12:05:22 PM`)       |
 | Mayúsculas en Tiers               | Se normalizan a MAYÚSCULAS (`Hardware` → `HARDWARE`)               |
-| Lectura de columnas               | Por nombre de encabezado, no por índice                            |
+| Lectura de columnas               | Por nombre exacto de encabezado (los exports de Helix siempre lo conservan), no por índice; columnas extra u otro orden no afectan |
+| Textos visibles                   | Usan el encabezado del Excel o "resolución", nunca la letra de columna (AW, AP…); las letras de este documento son solo referencia del archivo actual |
 | Entrada a la app                  | Excel original completo; pandas filtra columnas relevantes         |
 | Agente evaluador (Momento 1)      | Batch, una sola pasada, evalúa AW contra criterios del .md         |
 | Agente chat (Momento 2)           | Bajo demanda, trabaja sobre resultados ya calculados               |
@@ -523,8 +529,12 @@ Las gráficas son **100% Python/pandas** — Gemini no participa en su generaci�
 | Chat IA — scope                   | Solo responde sobre datos del Excel procesado                      |
 | Chat IA — implementación          | google-genai + function calling (`mode=ANY`); la respuesta final llega por la herramienta `responder(fuera_de_scope, respuesta)` y se valida con `RespuestaChat` |
 | Chat IA — filtros                 | Estructurados (columna, operador, valor) con lista blanca; nunca `eval`/`df.query` |
-| Tickets que Gemini no evalúa      | Tras `MAX_RETRIES` (con espera exponencial) quedan en 0 con justificación "No se pudo evaluar con IA…"; el análisis no se detiene y se reporta el conteo |
-| Dispositivo en AW (provisional)   | Basta una referencia reconocible al equipo/componente; no tiene que coincidir textual con AP/AQ/AR (⚠️ pendiente #7) |
+| Tickets que Gemini no evalúa      | 429/5xx: esperas de 5 a 60 s (~4 min por lote, no gastan `MAX_RETRIES`); respuesta cortada: se divide el lote; tras agotar los reintentos quedan en 0 con justificación "No se pudo evaluar con IA…"; el análisis no se detiene y se reporta el conteo |
+| Dispositivo en AW                 | Cumple si nombra un equipo o un componente (basta "mouse", "disco duro") o lo identifica por serie, modelo, IP o n.º de caja/equipo; "el equipo" solo no cumple |
+| Síntoma en AW                     | Es lo observado antes de intervenir; las acciones del técnico no son síntoma |
+| Solución en AW                    | Reemplazar/reparar/reinstalar/conectar/configurar un componente nombrado cumple aunque sea breve; reiniciar un equipo identificado que queda operando cumple; despliegue/actualización sin decir qué corrigió, o revisar sin acción de recuperación, no cumple |
+| Ejemplos del prompt               | Inventados: nunca copiar textos del set de validación (infla las métricas) |
+| Motor recomendado (calibración)   | Gemini supera a Ollama (Síntoma kappa 0.81 vs 0.47; 1.1 vs 31 s/ticket). Ollama queda como opción local sin enviar datos |
 | Cloud Storage                     | Se activa con `GCS_BUCKET`; sin él, disco local. Configurar regla de ciclo de vida para borrar `sessions/` |
 | Chat IA — alternativas descartadas| Vertex AI Search (RAG) y BigQuery — innecesariamente complejos     |
 | Librería de gráficas              | Plotly — interactivo en navegador, descarga PNG integrada          |
@@ -537,13 +547,35 @@ Las gráficas son **100% Python/pandas** — Gemini no participa en su generaci�
 
 ## Set de validación (calibración del evaluador)
 
-- `data/evaluacionAWmanual.ods`: 49 tickets reales con AW etiquetado a mano (Sí/No por dimensión +
-  justificación). Distribución de "Sí": Dispositivo 11, Síntoma 6, Solución 32.
+- `data/evaluacionAWmanual.ods`: 49 tickets reales con AW etiquetado a mano por el usuario (Sí/No por dimensión +
+  justificación). Distribución de "Sí" (tras corrección del 09/12/2026): Dispositivo 33, Síntoma 7, Solución 30.
+  Respaldos previos: `data/evaluacionAWmanual_respaldo_20261208.ods` `…_20261209.ods` (Dispositivo 20, Solución 31)
+  y `…_20261209b.ods` (Síntoma 6, Solución 30).
+- `data/evaluacionAWmanual_anon.ods` + `data/calibracion/contexto_anon.parquet`: copia anonimizada (nombres, IDs,
+  folios, series, IPs, tienda falsos; contenido técnico intacto) para usar Gemini gratuito. `mapa_anon.csv` cruza
+  ID falso ↔ real (no compartir). **Si se corrigen etiquetas hay que regenerar la copia anonimizada:**
+  `python -I data/calibracion/anonimizar_etiquetas.py .` (vive en `data/` porque contiene los nombres reales;
+  si aparece un nombre nuevo en el AW, agregarlo a su lista `NOMBRES`).
 - `scripts/calibrar_aw.py` corre esos tickets por el motor elegido (con los Tiers del `.parquet` más reciente
-  como contexto) y reporta coincidencia, kappa y aciertos por clase; el detalle va a `data/calibracion/`.
-- Síntoma está desbalanceado (6 de 49 "Sí"): no basta la coincidencia, revisar `si_detectados_%` y kappa.
-- Reglas derivadas del etiquetado (aplicar al prompt cuando se confirmen): una acción genérica (despliegue,
-  reinicio, ajuste, validación) sin decir qué se desplegó/reinició/ajustó o qué corrigió **no** cumple Solución.
+  o `--contexto`) y reporta coincidencia, kappa y aciertos por clase; el detalle va a `data/calibracion/`.
+- Síntoma está desbalanceado (7 de 49 "Sí"): no basta la coincidencia, revisar `si_detectados_%` y kappa.
+
+Resultados del 08/12/2026 (etiquetas previas a la corrección del 09/12, no comparables con corridas nuevas; 49 tickets, kappa Dispositivo / Síntoma / Solución):
+
+| Corrida | Kappa D / Si / So | s/ticket |
+|---------|-------------------|----------|
+| Ollama qwen3:30b-a3b, prompt original (etiquetas corregidas) | 0.78 / 0.34 / 0.36 | 27.8 |
+| Ollama qwen3:30b-a3b, prompt nuevo | 0.55 / 0.47 / 0.64 | 31.4 |
+| Gemini 3.5-flash-lite, prompt nuevo (anonimizado) | 0.33 / **0.81** / 0.64 | **1.1** |
+
+Resultado del 09/12/2026 (49 tickets, etiquetas y prompt corregidos, Gemini 3.5-flash-lite): kappa **0.80 / 0.91 / 1.00**,
+0.9 s/ticket. Es optimista: reglas y etiquetas se ajustaron viendo estos mismos tickets. Validación independiente
+pendiente con `data/evaluacionAWmanual_2.xlsx` (50 tickets nuevos, la mitad con indicio de síntoma; no ajustar el
+prompt con ellos antes de medir). Esa muestra excluye textos repetidos y notas de más de 1,500 caracteres.
+
+La caída de Dispositivo se debía sobre todo a 13 notas que nombran un componente y estaban etiquetadas "No"
+(corregidas a "Sí" el 09/12/2026).
+`gemini-3.5-flash` dio 503 (saturado) — pendiente de probar.
 
 ## Motores de IA, privacidad y modelos locales
 
@@ -573,19 +605,36 @@ kappa, Sí detectados, No acertados, tiempo y estimado para 63k) + Excel con hoj
 
 ## Estado actual y próximos pasos
 
-1. **Correr la calibración base** con el prompt actual (aún no corrida):
-   `python scripts/calibrar_aw.py --motor ollama --modelo qwen3:30b-a3b --limite 5` → luego los 49 completos.
-   Después, Gemini con API key si el líder lo autoriza, y comparar.
-2. Revisar la hoja Discrepancias → agregar reglas al prompt (ej. "acción genérica no cumple Solución") y re-medir.
-3. Según el tiempo medido: acortar justificaciones.
-4. Implementar JSON crudo por lote (retomable) antes del análisis completo con Gemini.
-5. Pendientes de decisión: `NO APLICA` (AG) y `GENERAL` (AH) ¿inválidos?; borrar `input.xlsx` tras procesar;
+Hecho el 08/12/2026: calibración base y con prompt nuevo en Ollama; Gemini 3.5-flash-lite sobre copia
+anonimizada; reglas de Dispositivo/Síntoma/Solución en el prompt; bug de AW con `===` (223 tickets perdían
+puntos); `lote.meta` con respuesta cruda, tokens y tiempos (paso A del JSON por lote); tests aislados del `.env`.
+
+1. ✅ 09/12/2026: criterios decididos por el usuario y aplicados a etiquetas, prompt y copia anonimizada
+   (componente nombrado cumple Dispositivo; despliegue sin decir qué corrigió no cumple Solución; 225019 y
+   242292 → No, 249819 → Sí, 230802 se queda en Sí).
+   Segunda ronda: Síntoma 225019 y 254261 → Sí, 246314 → No; Solución 255303 → Sí, 266127 → No.
+2. Usuario etiqueta `data/evaluacionAWmanual_2.xlsx` → anonimizar (el script actual solo conoce los nombres del
+   primer set) → calibrar una vez con Gemini 3.5-flash-lite. Meta: kappa cercano a 0.8.
+   Idea por aprobar: evaluar una sola vez los AW idénticos (62,924 notas, ~27,400 textos distintos; 19,792 dicen
+   "Ticket resuelto automaticamente").
+3. Paso C del JSON por lote: que la calibración guarde `lote.meta` por lote e imprima tokens/tiempos; luego
+   B + D + E (storage, jobs retomable, "Reanudar") antes del análisis completo con Vertex.
+4. Optimización Ollama (solo si se sigue usando): `--muestra` balanceada, justificaciones cortas, `num_thread`, `num_ctx` 8k.
+5. Re-analizar el archivo completo en la app para recuperar los 223 tickets con `===`.
+6. Pendientes de decisión: `NO APLICA` (AG) y `GENERAL` (AH) ¿inválidos?; borrar `input.xlsx` tras procesar;
    Dockerfile + Cloud Run (compilar Tailwind en el build).
 
 Notas de trabajo:
 
 - Los `.parquet` anteriores a la regla de Status (sin columna `evaluable`) se ignoran: hay que re-analizar.
 - El usuario hace `git add/commit/push` manualmente: darle los comandos, no ejecutarlos.
+- El usuario corre a mano los scripts largos (calibración, app): darle el comando y preguntar antes de ejecutar.
+- Forma de trabajo: una sesión por tema; al terminar, `/cierre` (`.claude/commands/cierre.md`) corre tests,
+  actualiza esta sección y da los comandos de git. Autocompact configurado cerca de 400k tokens.
+  Cada tema/día en un **chat nuevo** (arranca solo con este archivo); volver a un chat viejo solo para
+  continuar algo a medias del mismo tema.
+- Plan sugerido de la semana: (1) calibración base Ollama, (2) ajuste de prompt + comparar otro modelo,
+  (3) justificaciones cortas + JSON por lote, (4) resultados al líder, (5) Dockerfile + guía Cloud Run.
 
 ## Documento de referencia del estándar
 
@@ -611,6 +660,6 @@ Plantilla obligatoria (Nota de Solución):
 | 4 | ID del proyecto GCP con Vertex AI                      | Integración con Gemini               |
 | 5 | Confirmación de gráficas de dashboards                 | Columna derecha de la UI             |
 | 6 | Puntaje mínimo para ticket "aprobado"                  | Umbral en reportes y dashboards      |
-| 7 | Exactitud de mención dispositivo en AW                 | Prompt del agente de evaluación      |
 | 8 | Uso de `Summary` (O): contexto para Síntoma o descartar | Input del agente / DataFrame interno |
-| 9 | Confirmar modelo Gemini vigente en Vertex AI           | Integración con Gemini               |
+| 9 | Confirmar modelo Gemini vigente en Vertex AI (candidatos: `gemini-3.5-flash` / `-flash-lite`) | Integración con Gemini |
+| 10 | Autorización del líder para usar Gemini gratuito (aun con datos anonimizados) | Calibración con Gemini   |

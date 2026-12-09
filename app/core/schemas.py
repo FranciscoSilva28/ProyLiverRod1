@@ -1,6 +1,6 @@
 """Schemas pydantic para structured outputs de Gemini (ver CLAUDE.md)."""
 
-from pydantic import BaseModel
+from pydantic import BaseModel, PrivateAttr
 
 
 # --- Momento 1: evaluador batch ---------------------------------------------------
@@ -17,6 +17,13 @@ class EvaluacionTicket(BaseModel):
 
 class EvaluacionLote(BaseModel):
     resultados: list[EvaluacionTicket]
+    # Datos de la llamada (motor, respuesta cruda, tokens, tiempos). Privado: no entra al schema
+    # que se envía al modelo ni a model_dump(); lo llena evaluator.* y lo leen calibración/jobs.
+    _meta: dict = PrivateAttr(default_factory=dict)
+
+    @property
+    def meta(self) -> dict:
+        return self._meta
 
 
 # --- Momento 2: chat analítico ----------------------------------------------------

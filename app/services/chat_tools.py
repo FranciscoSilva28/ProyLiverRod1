@@ -128,7 +128,7 @@ def detalle_ticket(df: pd.DataFrame, incident_number: str) -> dict:
         "incident_number": r[COL_INCIDENT],
         **{c: _txt(r[c]) for c in CATEGORICAS},
         **{c: _num(r[c]) for c in NUMERICAS},  # None = no evaluado (ticket no cerrado)
-        "nota_solucion_aw": aw[:MAX_TEXTO_AW] + ("…" if len(aw) > MAX_TEXTO_AW else ""),
+        "nota_solucion": aw[:MAX_TEXTO_AW] + ("…" if len(aw) > MAX_TEXTO_AW else ""),
         "justificacion_dispositivo": r["justificacion_dispositivo"],
         "justificacion_sintoma": r["justificacion_sintoma"],
         "justificacion_solucion": r["justificacion_solucion"],
@@ -156,7 +156,7 @@ def resumen(df: pd.DataFrame, valores_por_columna: int = 15) -> dict:
         "tickets_por_status": {k: int(v) for k, v in df["Status"].fillna("SIN STATUS").value_counts().items()},
         "score_promedio": round(float(ev["score_total"].mean()), 1) if n else 0,
         "promedios_por_dimension": {c: round(float(ev[c].mean()), 1) if n else 0 for c in NUMERICAS[1:]},
-        "porcentaje_aw_vacio": round(float((~ev["aw_valido"]).mean() * 100), 1) if n else 0,
+        "porcentaje_resolucion_vacia": round(float((~ev["aw_valido"]).mean() * 100), 1) if n else 0,
         "valores_frecuentes": {
             c: df[c].fillna("SIN DATO").value_counts().head(valores_por_columna).index.tolist()
             for c in CATEGORICAS

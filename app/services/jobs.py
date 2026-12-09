@@ -5,6 +5,7 @@ una sola instancia. Con varias instancias habrá que persistirlo en Cloud Storag
 """
 
 import logging
+import random
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -12,6 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 from flask import Flask
+from google.genai import errors as genai_errors
 
 from app.core.constants import (
     COL_INCIDENT,
@@ -27,6 +29,9 @@ from app.services.excel_reader import InvalidInputFile, read_tickets
 from app.services.scoring import MissingEvaluations, apply_ai_results, compute_totals, requiere_ia, score_tiers
 
 log = logging.getLogger(__name__)
+
+CODIGOS_TRANSITORIOS = {429, 500, 502, 503, 504}
+MAX_ESPERAS = 7
 
 _progress: dict[str, dict] = {}
 _lock = threading.Lock()
@@ -64,27 +69,54 @@ def _ticket_payload(row: pd.Series) -> dict:
     }
 
 
-def _evaluate_with_retries(batch: list[dict], fn, max_retries: int, sleep=time.sleep) -> list[EvaluacionTicket]:
-    """Evalúa un lote; reintenta solo los tickets que falten o el lote completo si falla.
+def _es_transitorio(e: Exception) -> bool:
+    """Cuota (429) o servicio saturado/caído (5xx): el lote está bien, solo hay que esperar."""
+    return isinstance(e, genai_errors.APIError) and e.code in CODIGOS_TRANSITORIOS
 
-    Tras un error espera 2, 4, 8… s (máx. 30) para no agravar límites de cuota (429).
+
+def _evaluate_with_retries(batch: list[dict], fn, max_retries: int, sleep=time.sleep) -> list[EvaluacionTicket]:
+    """Evalúa un lote y reintenta solo los tickets que falten.
+
+    - Cuota o saturación (429, 5xx): hasta MAX_ESPERAS esperas de 5, 10, 20, 40 y 60 s (~4 min en total);
+      no consumen `max_retries`.
+    - Respuesta vacía o cortada: repetir el mismo lote daría lo mismo (temperatura 0), así que se divide a la mitad.
+    - Otro error: espera 2, 4, 8… s (máx. 30) hasta agotar `max_retries`.
     """
     pending = {t["incident_number"]: t for t in batch}
     results: list[EvaluacionTicket] = []
-    for attempt in range(1, max_retries + 1):
+    intento = esperas = 0
+    while pending and intento < max_retries:
         try:
             lote = fn(list(pending.values()))
-        except Exception:
-            log.exception("Fallo de lote (intento %s/%s)", attempt, max_retries)
-            if attempt < max_retries:
-                sleep(min(2 ** attempt, 30))
+        except Exception as e:
+            if _es_transitorio(e):
+                if esperas >= MAX_ESPERAS:
+                    log.error("Lote de %s tickets sin evaluar: el modelo sigue sin responder (%s %s)",
+                              len(pending), e.code, e.status)
+                    break
+                espera = min(5 * 2 ** esperas, 60)
+                esperas += 1
+                log.warning("Modelo saturado o sin cuota (%s %s): espera %s/%s de %ss",
+                            e.code, e.status, esperas, MAX_ESPERAS, espera)
+                sleep(espera + random.uniform(0, espera / 5))  # que los workers no reintenten a la vez
+                continue
+            if isinstance(e, evaluator.EmptyModelResponse) and len(pending) > 1:
+                tickets = list(pending.values())
+                mitad = len(tickets) // 2
+                log.warning("Respuesta inválida para %s tickets: se divide el lote (%s)", len(tickets), str(e)[:200])
+                for parte in (tickets[:mitad], tickets[mitad:]):
+                    results += _evaluate_with_retries(parte, fn, max_retries, sleep)
+                return results
+            intento += 1
+            log.exception("Fallo de lote (intento %s/%s)", intento, max_retries)
+            if intento < max_retries:
+                sleep(min(2 ** intento, 30))
             continue
+        intento += 1
         for r in lote.resultados:
             if r.incident_number in pending:
                 results.append(r)
                 del pending[r.incident_number]
-        if not pending:
-            break
     return results  # los faltantes los detecta scoring.apply_ai_results
 
 
@@ -97,11 +129,11 @@ def _run(app: Flask, session_id: str, source_path: Path) -> None:
             to_eval = [_ticket_payload(r) for _, r in df[requiere_ia(df)].iterrows()]
             batch_size = cfg["BATCH_SIZE"]
             batches = [to_eval[i:i + batch_size] for i in range(0, len(to_eval), batch_size)]
-            modo_ia = cfg["GEMINI_ENABLED"]
-            fn = evaluator.evaluate_batch if modo_ia else evaluator.evaluate_batch_stub
+            modo_ia = evaluator.backend(cfg) != "stub"
+            fn = evaluator.batch_fn(cfg)
 
             _set(session_id, estado="evaluando", total=len(to_eval), modo_ia=modo_ia,
-                 mensaje=f"Evaluando {len(to_eval):,} tickets cerrados con AW válido…")
+                 mensaje=f"Evaluando {len(to_eval):,} tickets cerrados con resolución válida…")
 
             resultados: list[EvaluacionTicket] = []
             with ThreadPoolExecutor(max_workers=cfg["MAX_WORKERS"]) as pool:

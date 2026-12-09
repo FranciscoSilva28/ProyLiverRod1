@@ -26,7 +26,14 @@ def is_valid(value) -> bool:
 
 
 def is_valid_aw(value) -> bool:
-    """AW válido: pasa is_valid y tiene al menos una letra o dígito (descarta '.', '-', etc.)."""
+    """AW válido: pasa is_valid y tiene al menos una letra o dígito (descarta '.', '-', etc.).
+
+    Una línea separadora de plantilla ('===\\nHola ! Te comparto…', 223 tickets cerrados en el archivo
+    real) no es una fórmula: se ignoran los '=' iniciales si son dos o más y se evalúa el resto.
+    Un solo '=' ('=CONCATENATE(…)') sigue siendo fórmula sin evaluar → inválido.
+    """
+    if isinstance(value, str) and value.lstrip().startswith(FORMULA_PREFIX * 2):
+        value = value.lstrip().lstrip(FORMULA_PREFIX)
     return is_valid(value) and any(ch.isalnum() for ch in str(value))
 
 

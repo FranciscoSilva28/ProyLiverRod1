@@ -22,6 +22,10 @@ def app(tmp_path):
         GCS_BUCKET = ""
         LOCAL_SESSIONS_DIR = str(tmp_path / "sessions")
         GEMINI_MODEL = "modelo-prueba"
+        # Aislar de tu .env local (EVALUATOR_BACKEND=stub, lotes chicos para Ollama, API key, etc.)
+        GEMINI_API_KEY = ""
+        EVALUATOR_BACKEND = ""
+        BATCH_SIZE, MAX_WORKERS, MAX_RETRIES = 50, 10, 3
 
     storage._cache.clear()
     app = create_app(TestConfig)
