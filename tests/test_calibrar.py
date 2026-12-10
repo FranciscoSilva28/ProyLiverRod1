@@ -1,6 +1,7 @@
 import pandas as pd
 import pytest
 
+from app.core.schemas import EvaluacionLote
 from scripts import calibrar_aw as cal
 
 
@@ -33,3 +34,25 @@ def test_cargar_etiquetas_rechaza_valores_raros(tmp_path):
                   "Síntoma": ["No"], "Solución": ["No"]}).to_excel(path, index=False)
     with pytest.raises(SystemExit):
         cal.cargar_etiquetas(path)
+
+
+def test_consumo_suma_tokens_e_incluye_llamadas_fallidas():
+    llamadas, intentos = [], []
+
+    def fn(tickets):
+        intentos.append(1)
+        if len(intentos) == 1:
+            raise RuntimeError("503")
+        lote = EvaluacionLote(resultados=[])
+        lote.meta.update(tokens_entrada=1000, tokens_salida=200, segundos_salida=20.0, respuesta_cruda="{}")
+        return lote
+
+    medida = cal.medir(fn, llamadas)
+    with pytest.raises(RuntimeError):
+        medida([{}, {}])
+    medida([{}, {}])
+    c = cal.resumen_consumo(llamadas, tickets=2, segundos=30).set_index("medida")
+    assert c.loc["Llamadas al modelo", "total"] == 2 and c.loc["Llamadas con error", "total"] == 1
+    assert c.loc["Tokens de entrada", "por_ticket"] == 500 and c.loc["Tokens de salida", "total"] == 200
+    assert c.loc["Tokens de salida por segundo", "total"] == 10 and c.loc["Segundos totales", "por_ticket"] == 15
+    assert "respuesta_cruda" not in llamadas[1]

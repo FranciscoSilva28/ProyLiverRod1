@@ -15,7 +15,7 @@ Formato del archivo de etiquetas (por nombre de encabezado, sin importar acentos
     - Etiquetas Sí/No: columnas "Dispositivo", "Síntoma", "Solución"
     - Justificación humana: la columna "Justificación…" que sigue a cada etiqueta (opcional)
 
-Salida: resumen en consola + Excel en data/calibracion/ (Resumen, Discrepancias, Detalle).
+Salida: resumen en consola + Excel en data/calibracion/ (Resumen, Consumo, Discrepancias, Detalle).
 Los datos son reales: todo queda en data/ (excluido de git).
 """
 
@@ -132,6 +132,42 @@ def metricas(humano: pd.Series, modelo: pd.Series) -> dict:
     }
 
 
+def medir(fn, llamadas: list[dict]):
+    """Envuelve la función de evaluación y anota tokens y tiempos de cada llamada (también las fallidas)."""
+    def envuelta(tickets):
+        t0 = time.perf_counter()
+        fila = {"llamada": len(llamadas) + 1, "tickets": len(tickets)}
+        llamadas.append(fila)
+        try:
+            lote = fn(tickets)
+        except Exception as e:
+            fila.update(error=f"{type(e).__name__}: {e}"[:200], segundos=round(time.perf_counter() - t0, 2))
+            raise
+        fila.update({k: v for k, v in lote.meta.items() if k != "respuesta_cruda"})
+        return lote
+    return envuelta
+
+
+def resumen_consumo(llamadas: list[dict], tickets: int, segundos: float) -> pd.DataFrame:
+    """Totales y promedio por ticket evaluado. El tiempo incluye esperas y reintentos."""
+    suma = lambda campo: sum(c.get(campo) or 0 for c in llamadas)  # noqa: E731
+    salida, generacion = suma("tokens_salida"), suma("segundos_salida")
+    n = max(tickets, 1)
+    return pd.DataFrame([
+        ("Tickets evaluados", tickets, None),
+        ("Llamadas al modelo", len(llamadas), None),
+        ("Llamadas con error", sum("error" in c for c in llamadas), None),
+        ("Tokens de entrada", suma("tokens_entrada"), round(suma("tokens_entrada") / n, 1)),
+        ("Tokens de salida", salida, round(salida / n, 1)),
+        ("Tokens de razonamiento", suma("tokens_razonamiento"), round(suma("tokens_razonamiento") / n, 1)),
+        ("Segundos totales", round(segundos, 1), round(segundos / n, 2)),
+        ("Segundos cargando el modelo", round(suma("segundos_carga"), 1), None),
+        ("Segundos leyendo la entrada", round(suma("segundos_entrada"), 1), None),
+        ("Segundos generando la salida", round(generacion, 1), None),
+        ("Tokens de salida por segundo", round(salida / generacion, 1) if generacion else None, None),
+    ], columns=["medida", "total", "por_ticket"])
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("archivo", nargs="?", default=str(ROOT / "data" / "evaluacionAWmanual.ods"))
@@ -140,6 +176,8 @@ def main() -> None:
     ap.add_argument("--lote", type=int, help="tickets por llamada (default: 5 ollama, 25 gemini)")
     ap.add_argument("--contexto", help="resultado.parquet para tomar los Tiers (default: el más reciente)")
     ap.add_argument("--limite", type=int, help="evaluar solo los primeros N tickets")
+    ap.add_argument("--think", choices=["true", "false", "low", "medium", "high"],
+                    help="razonamiento en Ollama (default: OLLAMA_THINK; para gpt-oss usa low)")
     args = ap.parse_args()
 
     app = create_app()
@@ -150,6 +188,8 @@ def main() -> None:
     clave_modelo = "OLLAMA_MODEL" if motor == "ollama" else "GEMINI_MODEL"
     if args.modelo:
         cfg[clave_modelo] = args.modelo
+    if args.think:
+        cfg["OLLAMA_THINK"] = args.think
     modelo = cfg[clave_modelo]
     cfg["EVALUATOR_BACKEND"] = motor
     lote = args.lote or (5 if motor == "ollama" else 25)
@@ -161,9 +201,9 @@ def main() -> None:
     payloads = construir_payloads(etq, contexto)
 
     print(f"Motor: {motor} · modelo: {modelo} · {len(payloads)} tickets en lotes de {lote}")
-    resultados, inicio = [], time.time()
+    resultados, llamadas, inicio = [], [], time.time()
     with app.app_context():
-        fn = evaluator.batch_fn(cfg)
+        fn = medir(evaluator.batch_fn(cfg), llamadas)
         for i in range(0, len(payloads), lote):
             t0 = time.time()
             resultados += jobs._evaluate_with_retries(payloads[i:i + lote], fn, cfg["MAX_RETRIES"])
@@ -190,6 +230,9 @@ def main() -> None:
     print(f"\nTiempo: {total_s:.0f}s ({seg_ticket:.1f}s por ticket) → "
           f"estimado para 63,000 tickets: {seg_ticket * 63000 / 3600:.1f} h con 1 worker")
     print(resumen.to_string(index=False))
+    consumo = resumen_consumo(llamadas, len(etq), total_s)
+    print("\nConsumo:")
+    print(consumo.to_string(index=False, na_rep=""))
     if faltan:
         print(f"⚠️  RESULTADO PARCIAL: {len(etq)} de {len(payloads)} tickets. No usar para comparar; vuelve a correr.")
 
@@ -209,11 +252,13 @@ def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     nombre_modelo = "".join(ch if ch.isalnum() or ch in "-." else "_" for ch in modelo)
     out = OUT_DIR / f"calibracion_{motor}_{nombre_modelo}_{datetime.now():%Y%m%d-%H%M}.xlsx"
-    info = pd.DataFrame({"campo": ["motor", "modelo", "tickets", "segundos_total", "segundos_por_ticket", "archivo"],
-                         "valor": [motor, modelo, len(etq), round(total_s), round(seg_ticket, 1), str(args.archivo)]})
+    info = pd.DataFrame({"campo": ["motor", "modelo", "tickets", "segundos_total", "segundos_por_ticket", "archivo", "tickets_por_lote"],
+                         "valor": [motor, modelo, len(etq), round(total_s), round(seg_ticket, 1), str(args.archivo), lote]})
     with pd.ExcelWriter(out, engine="openpyxl") as w:
         resumen.to_excel(w, sheet_name="Resumen", index=False)
         info.to_excel(w, sheet_name="Resumen", index=False, startrow=len(resumen) + 3)
+        consumo.to_excel(w, sheet_name="Consumo", index=False)
+        pd.DataFrame(llamadas).to_excel(w, sheet_name="Consumo", index=False, startrow=len(consumo) + 3)
         discrepancias.to_excel(w, sheet_name="Discrepancias", index=False)
         detalle.to_excel(w, sheet_name="Detalle", index=False)
         for ws in (w.sheets["Discrepancias"], w.sheets["Detalle"]):

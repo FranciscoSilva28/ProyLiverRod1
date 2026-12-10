@@ -99,6 +99,8 @@ def evaluate_batch_ollama(tickets: list[dict], post=None) -> EvaluacionLote:
     }
     if cfg["OLLAMA_THINK"] in ("true", "false"):
         body["think"] = cfg["OLLAMA_THINK"] == "true"
+    elif cfg["OLLAMA_THINK"] in ("low", "medium", "high"):  # gpt-oss: el razonamiento se gradúa, no se apaga
+        body["think"] = cfg["OLLAMA_THINK"]
     inicio = time.perf_counter()
     data = (post or _post_json)(cfg["OLLAMA_URL"].rstrip("/") + "/api/chat", body, cfg["OLLAMA_TIMEOUT"])
     segundos = time.perf_counter() - inicio
