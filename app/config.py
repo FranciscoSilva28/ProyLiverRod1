@@ -42,6 +42,10 @@ class Config:
     # Desarrollo local: sesiones en disco mientras no se conecte Cloud Storage
     LOCAL_SESSIONS_DIR = os.environ.get("LOCAL_SESSIONS_DIR", "data/sessions")
 
+    # Reporte PDF: Chrome/Chromium/Edge del servidor (vacío = detectar el instalado)
+    CHROME_PATH = os.environ.get("CHROME_PATH", "")
+    PDF_TIMEOUT = int(os.environ.get("PDF_TIMEOUT", "90"))  # s
+
     # Límite de carga (la petición a Cloud Run admite máx. 32 MiB)
     MAX_CONTENT_LENGTH = 30 * 1024 * 1024
 

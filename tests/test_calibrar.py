@@ -44,7 +44,7 @@ def test_consumo_suma_tokens_e_incluye_llamadas_fallidas():
         if len(intentos) == 1:
             raise RuntimeError("503")
         lote = EvaluacionLote(resultados=[])
-        lote.meta.update(tokens_entrada=1000, tokens_salida=200, segundos_salida=20.0, respuesta_cruda="{}")
+        lote.meta.update(tokens_entrada=1000, tokens_salida=200, segundos=30.0, segundos_carga=5.0, segundos_salida=20.0, respuesta_cruda="{}")
         return lote
 
     medida = cal.medir(fn, llamadas)
@@ -54,5 +54,7 @@ def test_consumo_suma_tokens_e_incluye_llamadas_fallidas():
     c = cal.resumen_consumo(llamadas, tickets=2, segundos=30).set_index("medida")
     assert c.loc["Llamadas al modelo", "total"] == 2 and c.loc["Llamadas con error", "total"] == 1
     assert c.loc["Tokens de entrada", "por_ticket"] == 500 and c.loc["Tokens de salida", "total"] == 200
-    assert c.loc["Tokens de salida por segundo", "total"] == 10 and c.loc["Segundos totales", "por_ticket"] == 15
+    assert c.loc["Tokens/s solo generando", "total"] == 10 and c.loc["Tokens/s de respuesta (comparable)", "total"] == 8
+    assert c.loc["Segundos leyendo la entrada", "total"] == "n/d"  # el motor no lo informó
+    assert c.loc["Segundos totales", "por_ticket"] == 15
     assert "respuesta_cruda" not in llamadas[1]

@@ -78,11 +78,12 @@
           <span class="material-symbols-outlined text-[20px]" aria-hidden="true">download</span>
           Descargar Excel
         </a>
-        <button type="button" disabled title="Pendiente de plantilla del líder"
-                class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded border border-outline-variant text-primary text-label-lg
-                       disabled:opacity-40 disabled:cursor-not-allowed">
+        <button id="download-pdf-btn" type="button" disabled
+                class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded border border-primary text-primary text-label-lg
+                       hover:bg-primary-container transition-colors duration-state-change
+                       disabled:opacity-40 disabled:cursor-not-allowed disabled:border-outline-variant">
           <span class="material-symbols-outlined text-[20px]" aria-hidden="true">picture_as_pdf</span>
-          Descargar reporte PDF
+          <span id="download-pdf-label">Descargar reporte PDF</span>
         </button>
       </footer>
     </article>
@@ -187,6 +188,7 @@
       upload: "{{ url_for('analysis.upload') }}",
       progress: "{{ url_for('analysis.progress') }}",
       results: "{{ url_for('analysis.results') }}",
+      pdf: "{{ url_for('analysis.download_pdf') }}",
       chat: "{{ url_for('chat.message') }}",
     };
   </script>

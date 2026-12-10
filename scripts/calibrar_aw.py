@@ -149,10 +149,16 @@ def medir(fn, llamadas: list[dict]):
 
 
 def resumen_consumo(llamadas: list[dict], tickets: int, segundos: float) -> pd.DataFrame:
-    """Totales y promedio por ticket evaluado. El tiempo incluye esperas y reintentos."""
+    """Totales y promedio por ticket evaluado. El tiempo total incluye esperas y reintentos.
+
+    Gemini no informa tiempos de carga, lectura y generación: salen como "n/d". Para comparar motores,
+    usar la velocidad de respuesta: tokens de salida entre el tiempo de las llamadas exitosas, sin la carga.
+    """
     suma = lambda campo: sum(c.get(campo) or 0 for c in llamadas)  # noqa: E731
     salida, generacion = suma("tokens_salida"), suma("segundos_salida")
     n = max(tickets, 1)
+    tiempo = lambda campo: round(suma(campo), 1) if any(campo in c for c in llamadas) else "n/d"  # noqa: E731
+    respuesta = sum((c.get("segundos") or 0) - (c.get("segundos_carga") or 0) for c in llamadas if "error" not in c)
     return pd.DataFrame([
         ("Tickets evaluados", tickets, None),
         ("Llamadas al modelo", len(llamadas), None),
@@ -161,10 +167,12 @@ def resumen_consumo(llamadas: list[dict], tickets: int, segundos: float) -> pd.D
         ("Tokens de salida", salida, round(salida / n, 1)),
         ("Tokens de razonamiento", suma("tokens_razonamiento"), round(suma("tokens_razonamiento") / n, 1)),
         ("Segundos totales", round(segundos, 1), round(segundos / n, 2)),
-        ("Segundos cargando el modelo", round(suma("segundos_carga"), 1), None),
-        ("Segundos leyendo la entrada", round(suma("segundos_entrada"), 1), None),
-        ("Segundos generando la salida", round(generacion, 1), None),
-        ("Tokens de salida por segundo", round(salida / generacion, 1) if generacion else None, None),
+        ("Segundos cargando el modelo", tiempo("segundos_carga"), None),
+        ("Segundos leyendo la entrada", tiempo("segundos_entrada"), None),
+        ("Segundos generando la salida", tiempo("segundos_salida"), None),
+        ("Tokens/s solo generando", round(salida / generacion, 1) if generacion else "n/d", None),
+        ("Segundos de respuesta (sin carga)", round(respuesta, 1), round(respuesta / n, 2)),
+        ("Tokens/s de respuesta (comparable)", round(salida / respuesta, 1) if respuesta > 0 else "n/d", None),
     ], columns=["medida", "total", "por_ticket"])
 
 

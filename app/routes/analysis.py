@@ -1,5 +1,6 @@
 """Carga del Excel, procesamiento asíncrono, progreso (SSE), dashboards y descargas."""
 
+import io
 import json
 import time
 from pathlib import Path
@@ -7,8 +8,7 @@ from pathlib import Path
 from flask import Blueprint, Response, current_app, jsonify, request, send_file, session, stream_with_context
 
 from app.core.constants import ENGINES
-from app.services import charts, jobs, storage
-from app.services.evaluator import JUSTIFICACION_SIN_IA
+from app.services import charts, jobs, pdf_report, report_data, storage
 from app.services.excel_writer import build_output_excel
 
 bp = Blueprint("analysis", __name__)
@@ -66,7 +66,7 @@ def results():
     if vista not in charts.VISTAS:
         return jsonify(error=f"Vista no válida. Usa: {', '.join(charts.VISTAS)}."), 400
     data = charts.build_all(df, vista)
-    data["modo_ia"] = not df["justificacion_solucion"].str.endswith(JUSTIFICACION_SIN_IA).any()
+    data["modo_ia"] = report_data.modo_ia(df)
     return jsonify(data)
 
 
@@ -86,4 +86,16 @@ def download_excel():
 
 @bp.get("/download/pdf")
 def download_pdf():
-    return jsonify(error="Reporte PDF pendiente de plantilla."), 501
+    """Genera el reporte en el servidor desde el .parquet (sin llamar a la IA) y lo descarga."""
+    df = _current_df()
+    if df is None:
+        return jsonify(error="No hay análisis disponible."), 404
+    try:
+        pdf = pdf_report.build_pdf(df)
+    except report_data.ReporteVacio as e:
+        return jsonify(error=str(e)), 422
+    except pdf_report.PdfError:
+        current_app.logger.exception("No se pudo generar el reporte PDF")
+        return jsonify(error="No se pudo generar el reporte PDF. Inténtalo de nuevo."), 500
+    return send_file(io.BytesIO(pdf), mimetype="application/pdf", as_attachment=True,
+                     download_name="reporte_tickets.pdf")

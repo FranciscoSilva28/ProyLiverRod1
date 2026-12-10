@@ -16,7 +16,7 @@
     progressLabel: $("progress-label"), errorMsg: $("error-msg"), statusPill: $("status-pill"),
     downloadExcel: $("download-excel-btn"), openChat: $("open-chat-btn"), noAiBanner: $("no-ai-banner"),
     loader: $("analysis-loader"), loaderLabel: $("loader-label"), chartsGrid: $("charts-grid"),
-    viewTabs: $("view-tabs"),
+    viewTabs: $("view-tabs"), downloadPdf: $("download-pdf-btn"), downloadPdfLabel: $("download-pdf-label"),
   };
 
   let selectedFile = null;
@@ -57,6 +57,7 @@
   function setResultsEnabled(enabled) {
     els.downloadExcel.setAttribute("aria-disabled", String(!enabled));
     els.downloadExcel.tabIndex = enabled ? 0 : -1;
+    els.downloadPdf.disabled = !enabled;
     els.openChat.disabled = !enabled;
     els.openChat.title = enabled ? "" : "Disponible al terminar el análisis";
   }
@@ -264,6 +265,35 @@
       body.append(tr);
     }
   }
+
+  // ── Reporte PDF: lo genera el servidor (tarda unos segundos) y aquí solo se guarda el archivo ──
+  els.downloadPdf.addEventListener("click", async () => {
+    els.downloadPdf.disabled = true;
+    els.downloadPdfLabel.textContent = "Generando PDF…";
+    toggleBlock(els.errorMsg, false);
+    try {
+      const res = await fetch(URLS.pdf);
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "No se pudo generar el reporte PDF.");
+      }
+      const url = URL.createObjectURL(await res.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "reporte_tickets.pdf";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (err) {
+      // Sin setState("error"): el análisis sigue siendo válido, solo falló la descarga
+      els.errorMsg.textContent = err instanceof TypeError ? "No se pudo conectar con el servidor." : err.message;
+      toggleBlock(els.errorMsg, true);
+    } finally {
+      els.downloadPdfLabel.textContent = "Descargar reporte PDF";
+      els.downloadPdf.disabled = els.downloadExcel.getAttribute("aria-disabled") === "true";
+    }
+  });
 
   // ── Chat drawer ─────────────────────────────────────────────────────────────
   const drawer = $("chat-drawer");
