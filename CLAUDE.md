@@ -25,7 +25,8 @@ evalúa la calidad de la documentación con IA y genera reportes con la puntuaci
 .venv\Scripts\activate                     # entorno virtual
 python run.py                              # servidor en http://127.0.0.1:5000
 python -m pytest -q                        # tests
-python scripts/calibrar_aw.py --motor ollama --modelo qwen3:30b-a3b   # calibración vs etiquetas manuales
+python scripts/calibrar_aw.py --motor ollama --modelo qwen3:30b-a3b   # calibración local vs etiquetas manuales
+python scripts/calibrar_aw.py data/evaluacionAWmanual_anon.ods --contexto data/calibracion/contexto_anon.parquet --motor gemini --modelo gemini-3.5-flash-lite --lote 10   # con Gemini (datos anonimizados)
 tools\tailwindcss.exe -c tailwind.config.js -i app/static/css/input.css -o app/static/css/output.css --minify
 ```
 
@@ -33,6 +34,7 @@ tools\tailwindcss.exe -c tailwind.config.js -i app/static/css/input.css -o app/s
 - Sin `GCP_PROJECT` ni `GEMINI_API_KEY` en `.env` la app corre en **modo sin IA**: solo puntúan los Tiers (máx. 57) y la UI muestra un aviso.
 - Motor del evaluador: `EVALUATOR_BACKEND=gemini|ollama|stub` (vacío = automático). Mismo prompt y schema en ambos;
   el chat siempre usa Gemini. Con Ollama en CPU usar `BATCH_SIZE=5` y `MAX_WORKERS=1`. Ver `.env.example`.
+- `SECRET_KEY` vacía en `.env`: en local se usa una de desarrollo; en Cloud Run hay que definirla (si falta, la app falla a propósito).
 - En local, las sesiones se guardan en `data/sessions/<session_id>/` (excluido de git).
 
 ---
@@ -103,14 +105,16 @@ compensar (5 pts) si AW menciona el CI.
 
 ### Campo RESOLUCION (AW)
 
-- **63,323 tickets** con AW válido (95%); con la regla de Status solo van a la IA los **62,924** cerrados/resueltos con AW válido
-- **3,329 tickets** con AW vacío/inválido (5%) — 0 en AW automático, sin llamar a Gemini
+- **63,215 tickets** con AW válido (95%); con la regla de Status solo van a la IA los **63,147** cerrados/resueltos con AW válido
+  (cifras del 09/12/2026, ya con los 223 tickets que empiezan con `===`)
+- Muy repetidos: solo **28,089 textos distintos**; 19,792 (31%) dicen exactamente "Ticket resuelto automaticamente"
+- **3,437 tickets** con AW vacío/inválido (5%) — 0 en AW automático, sin llamar a Gemini
 
 ### Cobertura por columna
 
 | Columna                          | Con contenido válido | Vacíos / SIN DATOS |
 |----------------------------------|----------------------|--------------------|
-| AW (RESOLUCION)                  | 63,323 tickets (95%) | 3,329 tickets (5%) |
+| AW (RESOLUCION)                  | 63,215 tickets (95%) | 3,437 tickets (5%) |
 | AF (CategorizationTier1)         | ~98%                 | ~2%                |
 | AG (CategorizationTier2)         | ~53%                 | ~47%               |
 | AH (CategorizationTier3)         | ~53%                 | ~47%               |
@@ -263,7 +267,7 @@ separados y sin compartir estado entre sí.
 - **Input por lote:** lista de tickets con `incident_number`, texto de AW, valores de AF/AG/AH,
   AM/AN/AO, AP/AQ/AR, y el contenido de `GestionAtencionIncidentes.md`
 - **Output:** `EvaluacionLote` con scores booleanos + justificaciones por ticket
-- **Volumen:** ~1,259 lotes de 50 tickets (62,924 cerrados/resueltos con AW válido), 10 workers en paralelo
+- **Volumen:** ~1,263 lotes de 50 tickets (63,147 cerrados/resueltos con AW válido), 10 workers en paralelo
 - La evaluación **no es solo presencia de texto** — verifica relevancia y especificidad técnica
 
 ### Momento 2 — Chat analítico (post-procesamiento)
@@ -403,10 +407,11 @@ Incluye todos los tickets; los no cerrados con scores vacíos y justificación "
 
 ### Procesamiento asíncrono — detalle
 
-- 63,323 tickets con AW válido → ~1,267 lotes de 50 tickets
+- 63,147 tickets cerrados con AW válido → ~1,263 lotes de 50 tickets
 - 10 workers paralelos con `concurrent.futures.ThreadPoolExecutor`
 - Tiempo estimado: 5–15 minutos según latencia de Gemini
-- Fallo de un lote → reintento automático solo de ese lote (máx. 3 intentos)
+- Fallo de un lote → se reintenta solo ese lote (`jobs._evaluate_with_retries`): 429/5xx → hasta 7 esperas de 5 a 60 s
+  (~4 min); respuesta vacía o cortada → se divide a la mitad; otros errores → `MAX_RETRIES` (3)
 - Progreso en tiempo real vía SSE (Server-Sent Events)
 - ⚠️ **Pendiente:** guardar el JSON crudo de cada lote para que el proceso sea retomable (hoy NO lo es:
   si se cae, se reinicia completo). Sirve también para auditoría y para recalcular sin volver a llamar al modelo
@@ -534,7 +539,7 @@ Las gráficas son **100% Python/pandas** — Gemini no participa en su generaci�
 | Síntoma en AW                     | Es lo observado antes de intervenir; las acciones del técnico no son síntoma |
 | Solución en AW                    | Reemplazar/reparar/reinstalar/conectar/configurar un componente nombrado cumple aunque sea breve; reiniciar un equipo identificado que queda operando cumple; despliegue/actualización sin decir qué corrigió, o revisar sin acción de recuperación, no cumple |
 | Ejemplos del prompt               | Inventados: nunca copiar textos del set de validación (infla las métricas) |
-| Motor recomendado (calibración)   | Gemini supera a Ollama (Síntoma kappa 0.81 vs 0.47; 1.1 vs 31 s/ticket). Ollama queda como opción local sin enviar datos |
+| Motor recomendado (calibración)   | Gemini 3.5-flash-lite supera a Ollama (08/12: Síntoma kappa 0.81 vs 0.47; 1.1 vs 31 s/ticket). Ollama queda como opción local sin enviar datos |
 | Cloud Storage                     | Se activa con `GCS_BUCKET`; sin él, disco local. Configurar regla de ciclo de vida para borrar `sessions/` |
 | Chat IA — alternativas descartadas| Vertex AI Search (RAG) y BigQuery — innecesariamente complejos     |
 | Librería de gráficas              | Plotly — interactivo en navegador, descarga PNG integrada          |
@@ -592,7 +597,7 @@ La caída de Dispositivo se debía sobre todo a 13 notas que nombran un componen
 - **Descartado por ahora:** fine-tuning (requiere cientos de etiquetas) y Google Colab gratuito (cuenta personal →
   problema de privacidad; no sirve como servidor). Colab Enterprise/Workbench requiere la misma cuenta GCP.
 - **Estimación de tokens del análisis completo** (para presupuesto): ~9M de entrada y ~4–6M de salida por corrida.
-  Las justificaciones son ~80% de la salida: acortarlas (≤10 palabras o solo cuando no cumple) reduce tiempo y costo.
+  Las justificaciones de Gemini promedian ~9 palabras: ya no hace falta acortarlas. Deduplicar textos bajaría ~55% las evaluaciones.
 
 ### Qué recibe el evaluador
 
@@ -605,24 +610,31 @@ kappa, Sí detectados, No acertados, tiempo y estimado para 63k) + Excel con hoj
 
 ## Estado actual y próximos pasos
 
-Hecho el 08/12/2026: calibración base y con prompt nuevo en Ollama; Gemini 3.5-flash-lite sobre copia
-anonimizada; reglas de Dispositivo/Síntoma/Solución en el prompt; bug de AW con `===` (223 tickets perdían
-puntos); `lote.meta` con respuesta cruda, tokens y tiempos (paso A del JSON por lote); tests aislados del `.env`.
+**Hecho el 08/12/2026:** calibración base en Ollama y Gemini; reglas de Dispositivo/Síntoma/Solución en el prompt; bug de
+AW con `===`; `lote.meta` con respuesta cruda, tokens y tiempos (paso A del JSON por lote); tests aislados del `.env`.
 
-1. ✅ 09/12/2026: criterios decididos por el usuario y aplicados a etiquetas, prompt y copia anonimizada
-   (componente nombrado cumple Dispositivo; despliegue sin decir qué corrigió no cumple Solución; 225019 y
-   242292 → No, 249819 → Sí, 230802 se queda en Sí).
-   Segunda ronda: Síntoma 225019 y 254261 → Sí, 246314 → No; Solución 255303 → Sí, 266127 → No.
-2. Usuario etiqueta `data/evaluacionAWmanual_2.xlsx` → anonimizar (el script actual solo conoce los nombres del
-   primer set) → calibrar una vez con Gemini 3.5-flash-lite. Meta: kappa cercano a 0.8.
-   Idea por aprobar: evaluar una sola vez los AW idénticos (62,924 notas, ~27,400 textos distintos; 19,792 dicen
-   "Ticket resuelto automaticamente").
-3. Paso C del JSON por lote: que la calibración guarde `lote.meta` por lote e imprima tokens/tiempos; luego
-   B + D + E (storage, jobs retomable, "Reanudar") antes del análisis completo con Vertex.
-4. Optimización Ollama (solo si se sigue usando): `--muestra` balanceada, justificaciones cortas, `num_thread`, `num_ctx` 8k.
-5. Re-analizar el archivo completo en la app para recuperar los 223 tickets con `===`.
-6. Pendientes de decisión: `NO APLICA` (AG) y `GENERAL` (AH) ¿inválidos?; borrar `input.xlsx` tras procesar;
-   Dockerfile + Cloud Run (compilar Tailwind en el build).
+**Hecho el 09/12/2026** (commit `251e5b4`, 102 tests):
+
+- Criterios de AW decididos por el usuario y aplicados a etiquetas, prompt y copia anonimizada. Etiquetas cambiadas:
+  13 de Dispositivo → Sí; Solución 225019, 242292 y 266127 → No, 249819 y 255303 → Sí; Síntoma 225019 y 254261 → Sí,
+  246314 → No. Calibración con Gemini: kappa 0.80 / 0.91 / 1.00.
+- Reintentos ante saturación/cuota y división de lotes con respuesta cortada; la calibración avisa "RESULTADO PARCIAL".
+- Textos visibles por encabezado, sin letras de columna; tests de lectura con columnas extra y en otro orden.
+- Arreglo de la subida con `SECRET_KEY` vacía. Archivo completo re-analizado en modo `stub` (223 tickets con `===` recuperados).
+- Limpieza de sesiones y reportes de calibración viejos (a la Papelera); se conservan los 3 respaldos de etiquetas.
+
+**Siguiente:**
+
+1. **Usuario:** etiquetar `data/evaluacionAWmanual_2.xlsx` (50 tickets nuevos, sin ver respuestas de la IA; al 10/12/2026
+   sin etiquetas guardadas). No comentar ni pre-evaluar esos tickets antes de que termine.
+2. Anonimizar ese archivo (el script actual solo conoce los nombres del primer set y sus rutas) y calibrar **una vez**
+   con Gemini 3.5-flash-lite. Meta: kappa cercano a 0.8 por dimensión.
+3. Propuesto, falta el visto bueno del usuario: evaluar una sola vez las notas idénticas (63,147 → ~28,100) y copiar el
+   resultado a las repetidas.
+4. Propuesto, falta el visto bueno: JSON por lote para reanudar el análisis (paso C: la calibración guarda `lote.meta` e
+   imprime tokens/tiempos; B + D + E: storage, jobs retomable, botón "Reanudar"). Hacerlo antes del análisis completo con Vertex.
+5. Pendientes de decisión: `NO APLICA` (AG) y `GENERAL` (AH) ¿inválidos?; borrar `input.xlsx` tras procesar;
+   Dockerfile + Cloud Run (compilar Tailwind en el build). Ollama: optimizar solo si se sigue usando.
 
 Notas de trabajo:
 
@@ -633,12 +645,13 @@ Notas de trabajo:
   actualiza esta sección y da los comandos de git. Autocompact configurado cerca de 400k tokens.
   Cada tema/día en un **chat nuevo** (arranca solo con este archivo); volver a un chat viejo solo para
   continuar algo a medias del mismo tema.
-- Plan sugerido de la semana: (1) calibración base Ollama, (2) ajuste de prompt + comparar otro modelo,
-  (3) justificaciones cortas + JSON por lote, (4) resultados al líder, (5) Dockerfile + guía Cloud Run.
+- Plan sugerido: (1) validar con los 50 tickets nuevos, (2) deduplicar notas + JSON por lote, (3) resultados al líder,
+  (4) Dockerfile + guía Cloud Run.
 
 ## Documento de referencia del estándar
 
-Archivo: `GestionAtencionIncidentes.md`
+Archivo: `reference/GestionAtencionIncidentes.md`. Las reglas que aplica el evaluador están en
+`app/prompts/evaluator_system.md`, sección "Criterios" (editarlo cambia la evaluación).
 
 Plantilla obligatoria (Nota de Solución):
 
@@ -663,3 +676,4 @@ Plantilla obligatoria (Nota de Solución):
 | 8 | Uso de `Summary` (O): contexto para Síntoma o descartar | Input del agente / DataFrame interno |
 | 9 | Confirmar modelo Gemini vigente en Vertex AI (candidatos: `gemini-3.5-flash` / `-flash-lite`) | Integración con Gemini |
 | 10 | Autorización del líder para usar Gemini gratuito (aun con datos anonimizados) | Calibración con Gemini   |
+| 11 | ¿Deben calificarse los ~19,800 "Ticket resuelto automaticamente"? No parecen escritos por un técnico y bajan el promedio | Promedios y dashboards |
