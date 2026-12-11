@@ -17,7 +17,7 @@ class Config:
     GCP_PROJECT = os.environ.get("GCP_PROJECT", "")
     GCP_LOCATION = os.environ.get("GCP_LOCATION", "us-central1")
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
-    GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash")  # ⚠️ pendiente #9
+    GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash")  # pendiente #9: confirmar modelo
 
     # Sin Gemini la app corre en "modo sin IA" (solo puntúan los Tiers) y el chat queda deshabilitado
     GEMINI_ENABLED = bool(GCP_PROJECT or GEMINI_API_KEY)
@@ -50,6 +50,7 @@ class Config:
     MAX_CONTENT_LENGTH = 30 * 1024 * 1024
 
     # Procesamiento batch (Momento 1)
-    BATCH_SIZE = int(os.environ.get("BATCH_SIZE", "50"))
+    # Lotes de 10: con 25 o más baja la calidad de Síntoma (medido con scripts/medir_workers.py)
+    BATCH_SIZE = int(os.environ.get("BATCH_SIZE", "10"))
     MAX_WORKERS = int(os.environ.get("MAX_WORKERS", "10"))
     MAX_RETRIES = int(os.environ.get("MAX_RETRIES", "3"))

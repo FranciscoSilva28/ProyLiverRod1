@@ -220,12 +220,12 @@ def main() -> None:
     total_s = time.time() - inicio
 
     if not resultados:
-        raise SystemExit("\n❌ El modelo no devolvió ningún ticket (revisa los errores de arriba: cuota, modelo "
+        raise SystemExit("\n El modelo no devolvió ningún ticket (revisa los errores de arriba: cuota, modelo "
                          "saturado, key inválida, Ollama apagado…). No se generó reporte.")
     por_id = {r.incident_number.strip(): r for r in resultados}
     faltan = [i for i in etq["incident_number"] if i not in por_id]
     if faltan:
-        print(f"⚠️  El modelo no devolvió {len(faltan)} tickets tras reintentos; se excluyen: {faltan}")
+        print(f"  El modelo no devolvió {len(faltan)} tickets tras reintentos; se excluyen: {faltan}")
     etq = etq[~etq["incident_number"].isin(faltan)].reset_index(drop=True)
     for campo, just in DIMENSIONES.values():
         etq[f"m_{campo}"] = [getattr(por_id[i], campo) for i in etq["incident_number"]]
@@ -242,7 +242,7 @@ def main() -> None:
     print("\nConsumo:")
     print(consumo.to_string(index=False, na_rep=""))
     if faltan:
-        print(f"⚠️  RESULTADO PARCIAL: {len(etq)} de {len(payloads)} tickets. No usar para comparar; vuelve a correr.")
+        print(f"RESULTADO PARCIAL: {len(etq)} de {len(payloads)} tickets. No usar para comparar; vuelve a correr.")
 
     filas = []
     for _, r in etq.iterrows():

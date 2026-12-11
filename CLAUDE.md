@@ -9,7 +9,7 @@ evalúa la calidad de la documentación con IA y genera reportes con la puntuaci
 
 - **Backend:** Python + Flask
 - **Lectura/escritura Excel:** pandas + openpyxl
-- **Agente IA:** `gemini-2.0-flash` vía `google-genai` (⚠️ modelo pendiente de confirmar — ver Pendientes);
+- **Agente IA:** `gemini-3.5-flash-lite` (calibrado) vía `google-genai` (⚠️ falta confirmarlo en Vertex AI — ver Pendientes);
   motor del evaluador intercambiable con modelo local vía **Ollama** (`EVALUATOR_BACKEND`)
 - **Validación de outputs IA:** pydantic + structured outputs
 - **Procesamiento asíncrono:** lotes concurrentes con workers (`concurrent.futures`)
@@ -27,6 +27,7 @@ python run.py                              # servidor en http://127.0.0.1:5000
 python -m pytest -q                        # tests
 python scripts/calibrar_aw.py --motor ollama --modelo qwen3:30b-a3b   # calibración local vs etiquetas manuales
 python scripts/calibrar_aw.py data/evaluacionAWmanual_anon.ods --contexto data/calibracion/contexto_anon.parquet --motor gemini --modelo gemini-3.5-flash-lite --lote 10   # con Gemini (datos anonimizados)
+python scripts/medir_workers.py --rondas 3x10 5x25   # tickets/min y kappa por workers x lote (datos anonimizados)
 tools\tailwindcss.exe -c tailwind.config.js -i app/static/css/input.css -o app/static/css/output.css --minify
 ```
 
@@ -267,7 +268,7 @@ separados y sin compartir estado entre sí.
 - **Input por lote:** lista de tickets con `incident_number`, texto de AW, valores de AF/AG/AH,
   AM/AN/AO, AP/AQ/AR, y el contenido de `GestionAtencionIncidentes.md`
 - **Output:** `EvaluacionLote` con scores booleanos + justificaciones por ticket
-- **Volumen:** ~1,263 lotes de 50 tickets (63,147 cerrados/resueltos con AW válido), 10 workers en paralelo
+- **Volumen:** ~6,315 lotes de 10 tickets (63,147 cerrados/resueltos con AW válido), 10 workers en paralelo
 - La evaluación **no es solo presencia de texto** — verifica relevancia y especificidad técnica
 
 ### Momento 2 — Chat analítico (post-procesamiento)
@@ -380,7 +381,7 @@ Incluye todos los tickets; los no cerrados con scores vacíos y justificación "
 4. Evalúa AP/AQ/AR directamente (Python, sin IA) → 5 pts c/u si valor válido
 5. Marca como no evaluables los tickets que no están Cerrado/Resuelto (sin score, sin Gemini).
    De los cerrados, los de AW vacío/inválido reciben 0 en AW, sin llamar a Gemini
-6. Tickets con AW válido (~95%) → se dividen en lotes de 50
+6. Tickets con AW válido (~95%) → se dividen en lotes de 10
 7. 10 workers en paralelo envían cada lote a Gemini (Momento 1):
    - Gemini analiza el texto de AW de cada ticket
    - Evalúa si menciona el dispositivo, describe el síntoma técnicamente y documenta la solución
@@ -394,12 +395,12 @@ Incluye todos los tickets; los no cerrados con scores vacíos y justificación "
 
 1. Procesamiento completo → UI se actualiza automáticamente
 2. Columna derecha: se renderizan las gráficas de dashboards
-3. Se habilitan: "Descargar Excel", "Abrir Chat", "Descargar PDF" (cuando esté la plantilla)
+3. Se habilitan: "Descargar Excel", "Abrir Chat", "Descargar reporte PDF"
 
 ### Fase 4 — Interacción post-análisis (independientes entre sí)
 
 - **A) Descargar Excel:** Flask lee `.parquet` de Cloud Storage → genera `.xlsx` con 10 columnas → descarga en el navegador
-- **B) Descargar PDF:** ⚠️ pendiente de plantilla del líder
+- **B) Descargar PDF:** Flask lee el `.parquet` → arma el HTML del reporte → Chromium en el servidor lo convierte a PDF → descarga (ver "Reporte PDF")
 - **C) Chat (Momento 2):** usuario escribe pregunta → Flask llama a Gemini con contexto del
   DataFrame (estadísticas, no datos crudos) + herramientas de function calling → Gemini decide
   qué herramienta usar → Python ejecuta sobre el `.parquet` → Gemini formula respuesta en
@@ -407,9 +408,9 @@ Incluye todos los tickets; los no cerrados con scores vacíos y justificación "
 
 ### Procesamiento asíncrono — detalle
 
-- 63,147 tickets cerrados con AW válido → ~1,263 lotes de 50 tickets
+- 63,147 tickets cerrados con AW válido → ~6,315 lotes de 10 tickets
 - 10 workers paralelos con `concurrent.futures.ThreadPoolExecutor`
-- Tiempo estimado: 5–15 minutos según latencia de Gemini
+- Tiempo estimado: ~1 hora con 10 workers (~5 s por lote), sin contar saturación ni cuota; sin probar en Vertex AI
 - Fallo de un lote → se reintenta solo ese lote (`jobs._evaluate_with_retries`): 429/5xx → hasta 7 esperas de 5 a 60 s
   (~4 min); respuesta vacía o cortada → se divide a la mitad; otros errores → `MAX_RETRIES` (3)
 - Progreso en tiempo real vía SSE (Server-Sent Events)
@@ -429,8 +430,19 @@ Cloud Run es efímero. El DataFrame procesado **no** se guarda en RAM.
 
 ## Reporte PDF
 
-**⚠️ PENDIENTE:** el líder entregará una plantilla. **No inventar diseño ni estructura.**
-El reporte resume la información del Excel de salida y expone el análisis hecho.
+Borrador del piloto hecho (10/12/2026), en revisión. ⚠️ La plantilla oficial del líder sigue pendiente: al llegar,
+se adapta `report.html` sin tocar los datos.
+
+- **Audiencia:** Gerente del área de Soporte TI - Usuario Final. En el piloto solo hay análisis de Python (sin IA, máx. 57) y el PDF lo avisa.
+- **Contenido (6 páginas carta):** encabezado de la web (logo, "El Puerto de Liverpool", "Soporte TI - Usuario Final", título,
+  fecha), KPIs, hallazgos, gráficas con una frase de interpretación, tickets en 0 por grupo técnico y Top 10; cerrados y no cerrados por separado.
+- **Automáticos:** se incluyen y se muestra el promedio con y sin ellos (19,861 contando variantes con acento: 31.5 con, 41.3 sin).
+- **Código:** `app/services/report_data.py` (datos, `hallazgos` y frases), `app/templates/report/report.html` (diseño),
+  `app/services/pdf_report.py` (HTML → PDF), ruta `/analysis/download/pdf`, tests en `tests/test_pdf_report.py`.
+- **Motor:** Chrome/Edge/Chromium headless **en el servidor** (no depende del navegador del usuario). Se detecta solo o con
+  `CHROME_PATH`; límite `PDF_TIMEOUT` (90 s). Sin internet: Plotly incrustado y tipografías en `app/static/fonts/`.
+- **Sin probar:** Chromium dentro del Dockerfile / Cloud Run, y el PDF con resultados de IA (justificaciones más largas pueden
+  alargar el Top 10).
 
 ---
 
@@ -451,7 +463,7 @@ El reporte resume la información del Excel de salida y expone el análisis hech
 2. **Botón "Analizar":** deshabilitado hasta que haya archivo
 3. **Barra de progreso:** visible durante el procesamiento (SSE)
 4. **Botón "Descargar Excel":** habilitado tras análisis completo
-5. **Botón "Descargar reporte PDF":** ⚠️ pendiente de plantilla
+5. **Botón "Descargar reporte PDF":** habilitado tras análisis completo; muestra "Generando PDF…"
 6. **KPIs rápidos (siempre sobre los cerrados):** tickets evaluados, score promedio, % con AW vacío
 
 ### Panel de chat (drawer derecho)
@@ -525,11 +537,15 @@ Las gráficas son **100% Python/pandas** — Gemini no participa en su generaci�
 | Schema evaluación                 | Lista de `EvaluacionTicket` con `incident_number` por lote         |
 | CI del equipo                     | AR contiene modelo/tipo (válido en ITIL)                           |
 | Número de serie                   | No disponible en este Excel                                        |
-| Procesamiento                     | Asíncrono, lotes de 50, 10 workers paralelos, SSE progreso         |
+| Acceso a Google Cloud             | Vertex AI con la cuenta del usuario (ADC) en `crp-qas-sop-soportec` (pruebas), sin API key; `GCP_LOCATION=us` (ver "Acceso a Google Cloud") |
+| Emojis                            | No usar en comentarios de código ni en mensajes de scripts (pedido del usuario) |
+| Procesamiento                     | Asíncrono, lotes de 10 (con 25 o más baja Síntoma), 10 workers paralelos, SSE progreso |
 | Estado de sesión                  | Cloud Storage (`.parquet` por `session_id` UUID)                   |
 | Historial de análisis             | No requerido — solo análisis del archivo actual                    |
 | Output principal                  | Excel con 10 columnas definidas (incluye `Status`)                 |
-| Output secundario                 | PDF (pendiente de plantilla del líder)                             |
+| Output secundario                 | PDF de 6 páginas (borrador del piloto; falta plantilla oficial del líder) |
+| PDF — motor                       | HTML → PDF con Chromium headless en el servidor; WeasyPrint descartado (requiere Pango, no funciona en el equipo del usuario) |
+| PDF — contenido                   | Misma información de la web + tickets en 0 por grupo; promedio con y sin tickets automáticos |
 | Chat IA                           | Solo disponible tras procesar el Excel                             |
 | Chat IA — scope                   | Solo responde sobre datos del Excel procesado                      |
 | Chat IA — implementación          | google-genai + function calling (`mode=ANY`); la respuesta final llega por la herramienta `responder(fuera_de_scope, respuesta)` y se valida con `RespuestaChat` |
@@ -539,7 +555,7 @@ Las gráficas son **100% Python/pandas** — Gemini no participa en su generaci�
 | Síntoma en AW                     | Es lo observado antes de intervenir; las acciones del técnico no son síntoma |
 | Solución en AW                    | Reemplazar/reparar/reinstalar/conectar/configurar un componente nombrado cumple aunque sea breve; reiniciar un equipo identificado que queda operando cumple; despliegue/actualización sin decir qué corrigió, o revisar sin acción de recuperación, no cumple |
 | Ejemplos del prompt               | Inventados: nunca copiar textos del set de validación (infla las métricas) |
-| Motor recomendado (calibración)   | Gemini 3.5-flash-lite supera a Ollama (08/12: Síntoma kappa 0.81 vs 0.47; 1.1 vs 31 s/ticket). Ollama queda como opción local sin enviar datos |
+| Motor recomendado (calibración)   | Gemini 3.5-flash-lite supera a Ollama (08/12: Síntoma kappa 0.81 vs 0.47; 1.1 vs 31 s/ticket). Ollama queda solo para pruebas locales sin enviar datos; descartado para el análisis completo (~25–30 días en el equipo del usuario) |
 | Cloud Storage                     | Se activa con `GCS_BUCKET`; sin él, disco local. Configurar regla de ciclo de vida para borrar `sessions/` |
 | Chat IA — alternativas descartadas| Vertex AI Search (RAG) y BigQuery — innecesariamente complejos     |
 | Librería de gráficas              | Plotly — interactivo en navegador, descarga PNG integrada          |
@@ -582,6 +598,26 @@ La caída de Dispositivo se debía sobre todo a 13 notas que nombran un componen
 (corregidas a "Sí" el 09/12/2026).
 `gemini-3.5-flash` dio 503 (saturado) — pendiente de probar.
 
+### Workers y tamaño de lote (11/12/2026)
+
+`scripts/medir_workers.py`: rondas de 1 minuto con Gemini 3.5-flash-lite gratuito y los 49 tickets anonimizados repetidos.
+
+| Workers x lote | Tickets/min | Solicitudes / con 503 | Kappa D / Si / So |
+|---|---|---|---|
+| 1 x 10 | 50 | 15 / 10 | no comparable (pocos tickets) |
+| 3 x 10 | 60 | 15 / 9 | no comparable (pocos tickets) |
+| 5 x 25 (dos rondas) | 200 y 200 | 15 / 7 y 15 / 6 | 0.74 / 0.70 / 0.94 y 0.79 / 0.74 / 0.96 |
+| 1 x 49 | 147 | 9 / 5 | 0.79 / 0.73 / 0.98 |
+| 3 x 49 | 196 | 15 / 11 | 0.77 / 0.73 / 0.96 |
+| 5 x 49 | 441 | 15 / 6 | 0.79 / 0.72 / 0.96 |
+
+- **Decisión: lotes de 10.** Su calibración completa da 0.80 / 0.91 / 1.00; con 25 y 49 Síntoma baja en las 5 rondas.
+  Muestra chica (7 "Sí" en Síntoma): volver a medir con el segundo set de validación.
+- **Límites del plan gratuito** (por proyecto, no por clave ni worker): 15 solicitudes/min, 250 mil tokens de entrada/min, 500 solicitudes/día.
+  Con lotes de 10 el tope es 150 tickets/min: bastan 3 workers. En Vertex AI, volver a medir para elegir `MAX_WORKERS`.
+- **Saturación:** ~55% de las solicitudes dieron 503 (54 de 99). A ese ritmo, en un análisis completo alrededor del 1% de los lotes agotaría
+  los reintentos y quedaría en 0: conviene tener antes el análisis retomable.
+
 ## Motores de IA, privacidad y modelos locales
 
 - **Vertex AI (`GCP_PROJECT`)** es el destino de producción (cuenta empresarial, pendiente #4). Gana sobre la API key.
@@ -596,8 +632,52 @@ La caída de Dispositivo se debía sobre todo a 13 notas que nombran un componen
   modo de razonamiento de Qwen3.
 - **Descartado por ahora:** fine-tuning (requiere cientos de etiquetas) y Google Colab gratuito (cuenta personal →
   problema de privacidad; no sirve como servidor). Colab Enterprise/Workbench requiere la misma cuenta GCP.
-- **Estimación de tokens del análisis completo** (para presupuesto): ~9M de entrada y ~4–6M de salida por corrida.
-  Las justificaciones de Gemini promedian ~9 palabras: ya no hace falta acortarlas. Deduplicar textos bajaría ~55% las evaluaciones.
+- **Modelos locales descartados para el análisis completo** (10/12/2026, decisión del usuario): tardarían semanas en su equipo.
+  Mismos 5 tickets, un lote; velocidad sin contar la carga del modelo. Con tan pocos tickets mide velocidad, no calidad:
+
+| | Gemini 3.5-flash-lite | gemma4:26b | qwen3:30b-a3b |
+|---|---|---|---|
+| Tokens entrada / salida | 4,040 / 639 | 4,056 / 637 | 4,142 / 551 |
+| s/ticket | 0.49 | 34.8 | 41.6 |
+| 63,147 notas en serie | ~9 h | ~25 días | ~30 días |
+
+- **Costo del análisis completo con Gemini 3.5-flash-lite** (estimado; API de pago $0.30 entrada / $2.50 salida por 1M de tokens,
+  Batch a mitad de precio; precios de Vertex AI sin confirmar): con lotes de 10, ~32M de entrada + ~8.5M de salida ≈ **$31 USD** (~$26 con lotes de 50).
+  La salida es ~70% del costo; de ~134 tokens por ticket solo ~46 son justificación, el resto son nombres de campos e ID.
+
+| Optimización acumulada (propuesta, sin implementar; pasos 2 y 3 estimados con lotes de 50, recalcular) | USD |
+|---|---|
+| 1. Evaluar una vez cada nota distinta (63,147 → 28,089) y copiar el resultado | ~14 |
+| 2. Claves cortas, índice en vez de IncidentNumber, JSON compacto y sin Tiers en el mensaje | ~6 |
+| 3. Justificar solo lo que no cumple (opcional: ahorra poco y quita texto al usuario) | ~5 |
+
+  Los pasos 2 y 3 cambian lo que recibe o responde el modelo: recalibrar después de cada uno y revertir si baja el kappa.
+  1,180 notas repetidas tienen Tiers distintos entre tickets: al deduplicar hay que decidir qué Tiers enviar (o quitarlos, paso 2).
+
+### Acceso a Google Cloud (revisado el 11/12/2026)
+
+Permisos de la cuenta empresarial del usuario, consultados con `testIamPermissions`:
+
+| Proyecto (ID) | Uso previsto (deducido del nombre, sin confirmar) | Vertex AI | Crear API keys |
+|---|---|---|---|
+| `crp-qas-sop-soportec` | Soporte técnico, calidad → **pruebas** | No | Sí |
+| `crp-pro-sop-soportec` | Soporte técnico, producción → app publicada | No | Sí |
+| `corp-qas-net-shared`, `corp-pro-net-shared` | Redes compartidas → **no usar** | No | Sí |
+
+- **Bloqueo:** en ningún proyecto tiene `aiplatform.endpoints.predict` ni `serviceusage.services.use`. Hay que pedir al administrador
+  los roles `roles/aiplatform.user` y `roles/serviceusage.serviceUsageConsumer`. No puede ver IAM en la consola.
+- **Camino recomendado:** Vertex AI con la cuenta del usuario (ADC), sin API key. Alternativa solo para pruebas: API key de Gemini en
+  `crp-qas-sop-soportec`, con autorización y facturación activa (sin ella cuenta como plan gratuito y Google puede usar los datos).
+  Google pide ligarla a una cuenta de servicio; no se ha revisado si el usuario tiene esos permisos. No habilitar APIs ni crear claves sin autorización.
+- **Equipo del usuario:** `gcloud` instalado y sesión ADC iniciada con la cuenta de la empresa; falta el proyecto de cuota.
+  `google-cloud-aiplatform` no se necesita: la app usa `google-genai`.
+- **Ubicación:** `GCP_LOCATION=us`. La página oficial de `gemini-3.5-flash-lite` lista `global`, `us` y `eu`, no `us-central1` (valor por
+  defecto actual de `config.py` y `.env.example`). Con `global` no se sabe en qué región se procesa. `google-genai` 3.6.1 acepta `us`.
+
+Al recibir los roles: `gcloud auth application-default set-quota-project crp-qas-sop-soportec`; en `.env` poner
+`GCP_PROJECT=crp-qas-sop-soportec`, `GCP_LOCATION=us`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `EVALUATOR_BACKEND=stub`; probar con
+el comando de calibración anonimizada agregando `--lote 1 --limite 1`, y después con los 49 tickets. Mientras tanto, dejar `GCP_PROJECT` vacío.
+`stub` no desactiva el chat: no usarlo con datos reales sin autorización (con `GEMINI_API_KEY` los envía a AI Studio).
 
 ### Qué recibe el evaluador
 
@@ -606,7 +686,8 @@ producto_cierre[3], resolucion}`; `evaluator` lo serializa con `json.dumps` en e
 system prompt (`evaluator_system.md` + `GestionAtencionIncidentes.md`). La respuesta es JSON forzado al schema
 `EvaluacionLote` (Gemini: `response_schema`; Ollama: `format`) y se valida con pydantic. En calibración las
 etiquetas humanas **nunca** se envían al modelo. Salida de `calibrar_aw.py`: tabla en consola (coincidencia,
-kappa, Sí detectados, No acertados, tiempo y estimado para 63k) + Excel con hojas Resumen / Discrepancias / Detalle.
+kappa, Sí detectados, No acertados, tiempo y estimado para 63k) + Excel con hojas Resumen / Consumo
+(tokens y tiempos) / Discrepancias / Detalle.
 
 ## Estado actual y próximos pasos
 
@@ -623,18 +704,41 @@ AW con `===`; `lote.meta` con respuesta cruda, tokens y tiempos (paso A del JSON
 - Arreglo de la subida con `SECRET_KEY` vacía. Archivo completo re-analizado en modo `stub` (223 tickets con `===` recuperados).
 - Limpieza de sesiones y reportes de calibración viejos (a la Papelera); se conservan los 3 respaldos de etiquetas.
 
+**Hecho el 10/12/2026** (commits `506467a` y `17d30cd`, 113 tests):
+
+- Reporte PDF descargable (ver "Reporte PDF"), probado con los 66,652 tickets (~3 s) y desde el botón en Edge.
+- Calibración: hoja "Consumo" con tokens y tiempos, y `--think` (`OLLAMA_THINK` acepta `low|medium|high` para gpt-oss).
+- Comparativo Gemini / gemma4 / qwen3 y revisión del flujo para bajar costos (ver "Motores de IA"). Sin cambios de código todavía.
+- Calibración repetida con Gemini gratuito (49 tickets anonimizados): mismo kappa 0.80 / 0.91 / 1.00; terminó completa pese a
+  8 de 13 llamadas con 503, pero tardó 276 s (solo 23 s de respuesta útil).
+
+**Hecho el 11/12/2026** (117 tests):
+
+- Exploración de los 4 proyectos de Google Cloud, instalación de `gcloud` e inicio de sesión. Falta que el administrador asigne los
+  roles; el mensaje de solicitud está redactado, sin confirmar su envío (ver "Acceso a Google Cloud").
+- **Error corregido:** con Gemini u Ollama, "Analizar" fallaba en todos los lotes porque los workers (hilos) no tenían contexto de Flask.
+  Ahora `evaluator.batch_fn` lo abre en cada llamada; hay test que simula solo el cliente. Falta probar "Analizar" con Gemini real.
+- `scripts/medir_workers.py` y lotes de 10 por defecto (ver "Workers y tamaño de lote").
+- Emojis quitados de comentarios y mensajes del código (`CLAUDE.md` y `reference/` sin tocar).
+
 **Siguiente:**
+
+0. Revisar el borrador del PDF (`data/reporte_borrador.pdf`) con el líder y aplicar cambios.
 
 1. **Usuario:** etiquetar `data/evaluacionAWmanual_2.xlsx` (50 tickets nuevos, sin ver respuestas de la IA; al 10/12/2026
    sin etiquetas guardadas). No comentar ni pre-evaluar esos tickets antes de que termine.
 2. Anonimizar ese archivo (el script actual solo conoce los nombres del primer set y sus rutas) y calibrar **una vez**
    con Gemini 3.5-flash-lite. Meta: kappa cercano a 0.8 por dimensión.
-3. Propuesto, falta el visto bueno del usuario: evaluar una sola vez las notas idénticas (63,147 → ~28,100) y copiar el
-   resultado a las repetidas.
-4. Propuesto, falta el visto bueno: JSON por lote para reanudar el análisis (paso C: la calibración guarda `lote.meta` e
-   imprime tokens/tiempos; B + D + E: storage, jobs retomable, botón "Reanudar"). Hacerlo antes del análisis completo con Vertex.
-5. Pendientes de decisión: `NO APLICA` (AG) y `GENERAL` (AH) ¿inválidos?; borrar `input.xlsx` tras procesar;
-   Dockerfile + Cloud Run (compilar Tailwind en el build). Ollama: optimizar solo si se sigue usando.
+3. **Optimización de costos, un paso a la vez** (es lo siguiente en código; empezar por el paso 1):
+   evaluar una sola vez las notas idénticas en `jobs._run`; luego el formato compacto. Detalle en "Motores de IA".
+   Falta que el usuario elija: **A (propuesta)** deduplicar por nota + Tiers (mismo input, sin recalibrar) o
+   **B** por nota sola sin Tiers (ahorra más, obliga a recalibrar).
+4. Propuesto, falta el visto bueno: JSON por lote para reanudar el análisis (pasos A y C hechos, salvo
+   guardar la respuesta cruda; faltan B + D + E: storage, jobs retomable, botón "Reanudar"). Hacerlo antes del análisis completo con Vertex.
+5. **Usuario:** pedir al administrador de Google Cloud los roles y la confirmación del proyecto; al recibirlos, hacer la prueba de conexión,
+   medir workers en Vertex (`medir_workers.py`) y probar "Analizar" con Gemini real. En su `.env`: `BATCH_SIZE=10`, `MAX_WORKERS=3`.
+6. Pendientes de decisión: `NO APLICA` (AG) y `GENERAL` (AH) ¿inválidos?; borrar `input.xlsx` tras procesar;
+   probar Dockerfile + Cloud Run con Chromium (compilar Tailwind en el build). Ollama: optimizar solo si se sigue usando.
 
 Notas de trabajo:
 
@@ -645,6 +749,7 @@ Notas de trabajo:
   actualiza esta sección y da los comandos de git. Autocompact configurado cerca de 400k tokens.
   Cada tema/día en un **chat nuevo** (arranca solo con este archivo); volver a un chat viejo solo para
   continuar algo a medias del mismo tema.
+- Sin emojis en comentarios de código ni mensajes de scripts.
 - Plan sugerido: (1) validar con los 50 tickets nuevos, (2) deduplicar notas + JSON por lote, (3) resultados al líder,
   (4) Dockerfile + guía Cloud Run.
 
@@ -667,13 +772,13 @@ Plantilla obligatoria (Nota de Solución):
 
 | # | Pendiente                                              | Bloquea                              |
 |---|--------------------------------------------------------|--------------------------------------|
-| 1 | Plantilla PDF del reporte                              | Generación de PDF                    |
+| 1 | Plantilla PDF oficial del líder (ya hay borrador funcional) | Versión final del PDF           |
 | 2 | Validar rosa `#E10098` propuesto                       | Navbar / UI                          |
 | 3 | Validar logo (está en base64 dentro del template; extraer a `static/img/`) | Navbar / UI      |
-| 4 | ID del proyecto GCP con Vertex AI                      | Integración con Gemini               |
+| 4 | Roles de Vertex AI y confirmación del proyecto (candidato: `crp-qas-sop-soportec`), facturación y API habilitada | Integración con Gemini |
 | 5 | Confirmación de gráficas de dashboards                 | Columna derecha de la UI             |
 | 6 | Puntaje mínimo para ticket "aprobado"                  | Umbral en reportes y dashboards      |
 | 8 | Uso de `Summary` (O): contexto para Síntoma o descartar | Input del agente / DataFrame interno |
-| 9 | Confirmar modelo Gemini vigente en Vertex AI (candidatos: `gemini-3.5-flash` / `-flash-lite`) | Integración con Gemini |
+| 9 | Confirmar modelo Gemini vigente en Vertex AI (preferido: `gemini-3.5-flash-lite` en `us`; falta probarlo en el proyecto) | Integración con Gemini |
 | 10 | Autorización del líder para usar Gemini gratuito (aun con datos anonimizados) | Calibración con Gemini   |
 | 11 | ¿Deben calificarse los ~19,800 "Ticket resuelto automaticamente"? No parecen escritos por un técnico y bajan el promedio | Promedios y dashboards |

@@ -143,9 +143,18 @@ def backend(cfg) -> str:
 
 
 def batch_fn(cfg):
-    """Función de evaluación de lotes del motor configurado (se busca al llamar: tests la sustituyen)."""
-    return {"gemini": lambda t: evaluate_batch(t), "ollama": lambda t: evaluate_batch_ollama(t),
-            "stub": evaluate_batch_stub}[backend(cfg)]
+    """Función de evaluación de lotes del motor configurado (se busca al llamar: tests la sustituyen).
+
+    Abre su propio contexto de Flask en cada llamada: los workers son hilos aparte y no heredan `current_app`.
+    """
+    fn = {"gemini": lambda t: evaluate_batch(t), "ollama": lambda t: evaluate_batch_ollama(t),
+          "stub": evaluate_batch_stub}[backend(cfg)]
+    app = current_app._get_current_object()
+
+    def en_contexto(tickets: list[dict]) -> EvaluacionLote:
+        with app.app_context():
+            return fn(tickets)
+    return en_contexto
 
 
 def placeholder(incident_number: str, justificacion: str) -> EvaluacionTicket:

@@ -1,3 +1,6 @@
+import json
+from types import SimpleNamespace
+
 import pandas as pd
 
 from app.core.constants import COLS_TO_READ
@@ -38,6 +41,22 @@ def test_full_job_marks_unevaluated_tickets_and_completes(app, tmp_path, monkeyp
     assert df.loc["INC4", "score_total"] == 57  # solo Tiers: AP/AQ/AR 15 + AF/AG/AH 15 + AM/AN/AO 27
     assert df.loc["INC4", "justificacion_solucion"].endswith("RESOLUCION: " + evaluator.JUSTIFICACION_ERROR_IA)
     assert df.loc["INC4", "justificacion_sintoma"].endswith("RESOLUCION: " + evaluator.JUSTIFICACION_ERROR_IA)
+
+
+def test_workers_llegan_al_cliente_de_gemini(app, tmp_path, monkeypatch):
+    """Solo se simula el cliente: los workers (hilos) deben poder leer la configuración de Flask."""
+    class Modelos:
+        def generate_content(self, *, model, contents, config):
+            ids = [t["incident_number"] for t in json.loads(contents[contents.index("["):])]
+            return SimpleNamespace(parsed=EvaluacionLote(resultados=[ev(i) for i in ids]), text="{}")
+
+    app.config.update(BATCH_SIZE=2, MAX_WORKERS=2, MAX_RETRIES=1)
+    monkeypatch.setattr(evaluator, "get_client", lambda: SimpleNamespace(models=Modelos()))
+    jobs._set(SID, estado="leyendo", procesados=0, total=0, mensaje="")
+    jobs._run(app, SID, write_input(tmp_path))
+
+    p = jobs.get_progress(SID)
+    assert p["estado"] == "completo" and p["no_evaluados"] == 0
 
 
 def test_job_reports_missing_columns(app, tmp_path):
