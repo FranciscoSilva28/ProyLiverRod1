@@ -1,3 +1,5 @@
+import os
+
 import pandas as pd
 import pytest
 
@@ -58,3 +60,14 @@ def test_consumo_suma_tokens_e_incluye_llamadas_fallidas():
     assert c.loc["Segundos leyendo la entrada", "total"] == "n/d"  # el motor no lo informó
     assert c.loc["Segundos totales", "por_ticket"] == 15
     assert "respuesta_cruda" not in llamadas[1]
+
+
+def test_contexto_ignora_analisis_recientes_sin_los_tickets(tmp_path):
+    ids = pd.Series(["INC1", "INC2"])
+    assert cal.buscar_contexto(ids, tmp_path) is None
+    for mtime, (sesion, tickets) in enumerate([("completo", ["INC1", "INC2", "INC3"]), ("prueba", ["INC9"])], start=1):
+        (tmp_path / sesion).mkdir()
+        path = tmp_path / sesion / "resultado.parquet"
+        pd.DataFrame({"IncidentNumber": tickets}).to_parquet(path)
+        os.utime(path, (mtime, mtime))
+    assert cal.buscar_contexto(ids, tmp_path) == tmp_path / "completo" / "resultado.parquet"

@@ -18,9 +18,12 @@ from app.core.constants import (
     PTS_SOLUCION_POR_TIER,
 )
 from app.services import charts
-from app.services.evaluator import JUSTIFICACION_ERROR_IA, JUSTIFICACION_SIN_IA
+from app.services.evaluator import JUSTIFICACION_ERROR_IA, JUSTIFICACION_SIN_IA, JUSTIFICACION_SIN_IA_ANTERIOR
+from app.services.scoring import requiere_ia
 
 NOTA_AUTOMATICA = "TICKET RESUELTO AUTOMATICAMENTE"
+AVISOS_SIN_IA = (JUSTIFICACION_SIN_IA, JUSTIFICACION_SIN_IA_ANTERIOR)
+
 MAX_SIN_IA = {  # puntos alcanzables cuando la nota de solución no se evalúa
     "score_dispositivo": PTS_DISPOSITIVO_POR_FUENTE * 3,
     "score_sintoma": PTS_SINTOMA_POR_TIER * 3,
@@ -35,7 +38,9 @@ class ReporteVacio(ValueError):
 
 
 def modo_ia(df: pd.DataFrame) -> bool:
-    return not bool(df["justificacion_solucion"].str.endswith(JUSTIFICACION_SIN_IA).any())
+    """True si la IA evaluó las notas. Sin ninguna nota válida no hubo nada que evaluar: cuenta como sin IA."""
+    notas = df.loc[requiere_ia(df), "justificacion_solucion"]
+    return len(notas) > 0 and not bool(notas.str.endswith(AVISOS_SIN_IA).any())
 
 
 def es_automatico(notas: pd.Series) -> pd.Series:
@@ -89,8 +94,11 @@ def _pie_legible(fig: dict | None, df: pd.DataFrame) -> dict | None:
 
 def _sin_aviso_ia(filas: list[dict]) -> list[dict]:
     """Quita de las justificaciones el aviso de IA pendiente: el reporte ya lo explica en la página 1."""
-    aviso = f"RESOLUCION: {JUSTIFICACION_SIN_IA}"
-    return [{k: v.replace(aviso, "").strip() if k.startswith("just_") else v for k, v in f.items()} for f in filas]
+    def limpiar(texto: str) -> str:
+        for aviso in AVISOS_SIN_IA:
+            texto = texto.replace(f"RESOLUCION: {aviso}", "")
+        return texto.strip()
+    return [{k: limpiar(v) if k.startswith("just_") else v for k, v in f.items()} for f in filas]
 
 
 def _frases_cerrados(df: pd.DataFrame, con_ia: bool) -> dict[str, str]:

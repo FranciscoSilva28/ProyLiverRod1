@@ -15,16 +15,16 @@ class Config:
 
     # Gemini: Vertex AI (GCP_PROJECT, recomendado) o API key de AI Studio (GEMINI_API_KEY, solo pruebas)
     GCP_PROJECT = os.environ.get("GCP_PROJECT", "")
-    GCP_LOCATION = os.environ.get("GCP_LOCATION", "us-central1")
+    GCP_LOCATION = os.environ.get("GCP_LOCATION", "us")
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
-    GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash")  # pendiente #9: confirmar modelo
+    GEMINI_MODEL = os.environ.get("GEMINI_MODEL") or "gemini-3.5-flash-lite"  # el calibrado; falta probarlo en Vertex AI
 
     # Sin Gemini la app corre en "modo sin IA" (solo puntúan los Tiers) y el chat queda deshabilitado
     GEMINI_ENABLED = bool(GCP_PROJECT or GEMINI_API_KEY)
 
-    # Motor del evaluador batch: "gemini" | "ollama" | "stub" (sin IA).
-    # Vacío = automático: gemini si está configurado, si no stub. El chat siempre usa Gemini;
-    # con "stub" también queda desactivado.
+    # El análisis principal (Cerrados / No cerrados) es estático: nunca usa IA.
+    # EVALUATOR_BACKEND es el motor de la pestaña "Análisis con agente": "gemini" | "ollama" | "stub" (apagada).
+    # Vacío = automático: gemini si está configurado, si no stub.
     EVALUATOR_BACKEND = os.environ.get("EVALUATOR_BACKEND", "").strip().lower()
     OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
     OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3:30b-a3b")
@@ -33,13 +33,19 @@ class Config:
     OLLAMA_TIMEOUT = int(os.environ.get("OLLAMA_TIMEOUT", "1800"))  # s por lote (en CPU es lento)
     # "false" desactiva el modo de razonamiento (Qwen3 y similares: mucho más rápido). Vacío = no enviar
     OLLAMA_THINK = os.environ.get("OLLAMA_THINK", "false").strip().lower()
+    # Pestaña "Análisis con agente": corre sola al terminar el análisis estático, solo en archivos chicos
+    AGENTE_MAX_TICKETS = int(os.environ.get("AGENTE_MAX_TICKETS") or "5")
     GEMINI_TEMPERATURE = float(os.environ.get("GEMINI_TEMPERATURE", "0"))
     GEMINI_MAX_OUTPUT_TOKENS = int(os.environ.get("GEMINI_MAX_OUTPUT_TOKENS", "8192"))
+    # El chat envía a Gemini las preguntas y datos del análisis: apagado salvo que se pida con "true"
+    CHAT_ENABLED = os.environ.get("CHAT_ENABLED", "").strip().lower() == "true"
     CHAT_MAX_TOOL_ROUNDS = int(os.environ.get("CHAT_MAX_TOOL_ROUNDS", "6"))
     CHAT_MAX_HISTORY = int(os.environ.get("CHAT_MAX_HISTORY", "10"))  # mensajes previos enviados al modelo
 
     # Cloud Storage (estado de sesión: .parquet por session_id)
     GCS_BUCKET = os.environ.get("GCS_BUCKET", "")
+    # Respuestas originales del agente, para auditoría: <archivo>_<modelo>_<fecha>.json
+    RESPUESTAS_IA_DIR = os.environ.get("RESPUESTAS_IA_DIR") or "data/respuestas_ia"
     # Desarrollo local: sesiones en disco mientras no se conecte Cloud Storage
     LOCAL_SESSIONS_DIR = os.environ.get("LOCAL_SESSIONS_DIR", "data/sessions")
 

@@ -10,8 +10,8 @@
 
 <div id="no-ai-banner" class="hidden mb-gutter-lg items-start gap-gutter-sm rounded-md border border-warning/40 bg-warning-container text-on-warning-container p-gutter-md text-body-md shadow-card animate-fade-up" role="status">
   <span class="material-symbols-outlined text-warning" aria-hidden="true">info</span>
-  <p><strong>Modo sin IA:</strong> el análisis con el agente está desactivado. Solo se calculan los puntos de los Tiers
-    (producto al cierre, categorización y resolución, máx. 57 pts); la nota de solución (RESOLUCION) queda en 0.</p>
+  <p><strong>Análisis estático:</strong> solo se calculan los puntos de los Tiers (producto al cierre, categorización y
+    resolución, máx. 57 pts). La nota de solución (RESOLUCION) se evalúa en la pestaña «Análisis con agente».</p>
 </div>
 
 <section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
@@ -62,8 +62,8 @@
 
       <div id="progress" class="hidden flex-col gap-gutter-xs" aria-live="polite">
         <div class="h-2.5 rounded-full bg-surface-container overflow-hidden"
-             role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar">
-          <div id="progress-fill" class="h-full w-0 rounded-full bg-primary bg-progress-stripes bg-[length:24px_24px] animate-stripes transition-[width] duration-drawer-enter"></div>
+             role="progressbar" aria-label="Analizando">
+          <div class="h-full w-full rounded-full bg-primary bg-progress-stripes bg-[length:24px_24px] animate-stripes"></div>
         </div>
         <p id="progress-label" class="text-body-sm text-on-surface-variant tabular-nums"></p>
       </div>
@@ -113,19 +113,22 @@
 
   {# Selector de vista: solo los cerrados/resueltos tienen score #}
   <div id="view-tabs" role="tablist" aria-label="Vista del dashboard"
-       class="hidden mb-gutter-lg w-fit items-center gap-gutter-xs p-gutter-xs rounded-full bg-surface border border-outline-variant shadow-card">
-    {% for vista, etiqueta, icono in [("cerrados", "Cerrados", "task_alt"), ("abiertos", "No cerrados", "pending_actions")] %}
+       class="hidden mb-gutter-lg w-fit max-w-full overflow-x-auto items-center gap-gutter-xs p-gutter-xs rounded-full bg-surface border border-outline-variant shadow-card">
+    {% for vista, etiqueta, icono in [("cerrados", "Cerrados", "task_alt"), ("abiertos", "No cerrados", "pending_actions"),
+                                    ("agente", "Análisis con agente", "smart_toy")] %}
     <button type="button" role="tab" data-vista="{{ vista }}" aria-selected="{{ 'true' if vista == 'cerrados' else 'false' }}"
-            class="view-tab inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full text-label-lg text-on-surface-variant
+            class="view-tab inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full text-label-lg text-on-surface-variant whitespace-nowrap
                    hover:bg-surface-container-high transition-colors duration-state-change
                    aria-selected:bg-primary aria-selected:text-on-primary aria-selected:hover:bg-primary
                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">{{ icono }}</span>
       {{ etiqueta }}
-      <span data-conteo="{{ vista }}" class="tabular-nums opacity-80"></span>
+      {% if vista != "agente" %}<span data-conteo="{{ vista }}" class="tabular-nums opacity-80"></span>{% endif %}
     </button>
     {% endfor %}
   </div>
+
+  {% include "partials/agente_panel.html" %}
 
   <div id="charts-grid" class="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg">
     {# vista: "cerrados", "abiertos" o "ambas" — la tarjeta solo se muestra en esa vista #}
@@ -188,6 +191,7 @@
       upload: "{{ url_for('analysis.upload') }}",
       progress: "{{ url_for('analysis.progress') }}",
       results: "{{ url_for('analysis.results') }}",
+      agente: "{{ url_for('analysis.agente') }}",
       pdf: "{{ url_for('analysis.download_pdf') }}",
       chat: "{{ url_for('chat.message') }}",
     };

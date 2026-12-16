@@ -21,10 +21,12 @@ def app(tmp_path):
         GEMINI_ENABLED = True
         GCS_BUCKET = ""
         LOCAL_SESSIONS_DIR = str(tmp_path / "sessions")
+        RESPUESTAS_IA_DIR = str(tmp_path / "respuestas_ia")
         GEMINI_MODEL = "modelo-prueba"
         # Aislar de tu .env local (EVALUATOR_BACKEND=stub, lotes chicos para Ollama, API key, etc.)
         GEMINI_API_KEY = ""
         EVALUATOR_BACKEND = ""
+        AGENTE_MAX_TICKETS, CHAT_ENABLED = 5, True
         BATCH_SIZE, MAX_WORKERS, MAX_RETRIES = 50, 10, 3
 
     storage._cache.clear()

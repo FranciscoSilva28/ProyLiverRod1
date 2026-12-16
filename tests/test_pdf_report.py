@@ -62,8 +62,13 @@ def test_un_solo_ticket_automatico_sin_fecha():
     assert r["kpis"]["sin_automaticos"] is None and r["cerrados"]["charts"]["temporal"] is None
 
 
-def test_top10_sin_repetir_aviso_de_ia():
-    sin_ia = report_data.JUSTIFICACION_SIN_IA
+def test_sin_notas_validas_cuenta_como_sin_ia():
+    r = report_data.build(scored_df([{"IncidentNumber": "INC1", "RESOLUCION": None}]))
+    assert not r["con_ia"] and r["maximo"] == 57
+
+
+@pytest.mark.parametrize("sin_ia", report_data.AVISOS_SIN_IA)  # texto actual y el de sesiones anteriores
+def test_top10_sin_repetir_aviso_de_ia(sin_ia):
     df = scored_df([{"IncidentNumber": "INC1", "RESOLUCION": "texto"}], {"INC1": ev("INC1", False, False, False, sin_ia)})
     r = report_data.build(df)
     assert not r["con_ia"] and r["maximo"] == 57

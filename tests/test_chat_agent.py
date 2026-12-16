@@ -90,7 +90,9 @@ def test_stub_desactiva_el_chat_y_oculta_el_boton(app):
     c = app.test_client()
     boton = lambda: c.get("/").get_data(as_text=True).split('id="open-chat-btn"')[1].split(">")[0]  # noqa: E731
     assert "inline-flex" in boton()
-    app.config["EVALUATOR_BACKEND"] = "stub"  # aunque Gemini esté configurado
+    app.config["CHAT_ENABLED"] = False
+    assert 'class="hidden' in boton()
+    app.config.update(CHAT_ENABLED=True, EVALUATOR_BACKEND="stub")  # aunque Gemini esté configurado
     assert 'class="hidden' in boton()
     with c.session_transaction() as s:
         s["session_id"] = "2" * 32

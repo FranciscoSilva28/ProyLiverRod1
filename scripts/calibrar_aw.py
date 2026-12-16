@@ -85,9 +85,16 @@ def cargar_etiquetas(path: Path) -> pd.DataFrame:
     return out[out["incident_number"].ne("") & out["resolucion"].ne("")].reset_index(drop=True)
 
 
-def _parquet_mas_reciente() -> Path | None:
-    files = sorted(glob.glob(str(ROOT / "data" / "sessions" / "*" / "resultado.parquet")), key=os.path.getmtime)
-    return Path(files[-1]) if files else None
+def buscar_contexto(ids: pd.Series, sesiones: Path = ROOT / "data" / "sessions") -> Path | None:
+    """Análisis guardado con más tickets de `ids`; si empatan, el más reciente. None si ninguno los tiene.
+
+    No basta el más reciente: puede ser un archivo de prueba sin los tickets etiquetados."""
+    mejor, mejor_n = None, 0
+    for f in sorted(glob.glob(str(sesiones / "*" / "resultado.parquet")), key=os.path.getmtime, reverse=True):
+        n = int(ids.isin(pd.read_parquet(f, columns=[COL_INCIDENT])[COL_INCIDENT]).sum())
+        if n > mejor_n:
+            mejor, mejor_n = Path(f), n
+    return mejor
 
 
 def construir_payloads(etq: pd.DataFrame, contexto: Path | None) -> list[dict]:
@@ -182,7 +189,7 @@ def main() -> None:
     ap.add_argument("--motor", choices=["gemini", "ollama"], help="por defecto: EVALUATOR_BACKEND o gemini")
     ap.add_argument("--modelo", help="sobrescribe OLLAMA_MODEL / GEMINI_MODEL")
     ap.add_argument("--lote", type=int, help="tickets por llamada (default: 5 ollama, 25 gemini)")
-    ap.add_argument("--contexto", help="resultado.parquet para tomar los Tiers (default: el más reciente)")
+    ap.add_argument("--contexto", help="resultado.parquet para tomar los Tiers (default: el que tenga más tickets del archivo)")
     ap.add_argument("--limite", type=int, help="evaluar solo los primeros N tickets")
     ap.add_argument("--think", choices=["true", "false", "low", "medium", "high"],
                     help="razonamiento en Ollama (default: OLLAMA_THINK; para gpt-oss usa low)")
@@ -205,7 +212,7 @@ def main() -> None:
     etq = cargar_etiquetas(Path(args.archivo))
     if args.limite:
         etq = etq.head(args.limite)
-    contexto = Path(args.contexto) if args.contexto else _parquet_mas_reciente()
+    contexto = Path(args.contexto) if args.contexto else buscar_contexto(etq["incident_number"])
     payloads = construir_payloads(etq, contexto)
 
     print(f"Motor: {motor} · modelo: {modelo} · {len(payloads)} tickets en lotes de {lote}")

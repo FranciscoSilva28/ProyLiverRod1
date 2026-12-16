@@ -4,11 +4,12 @@ El progreso vive en memoria del proceso: válido para desarrollo local y para Cl
 una sola instancia. Con varias instancias habrá que persistirlo en Cloud Storage.
 """
 
+import json
 import logging
 import random
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pandas as pd
@@ -26,7 +27,13 @@ from app.core.schemas import EvaluacionTicket
 from app.services import evaluator, storage
 from app.services.cleaning import clean
 from app.services.excel_reader import InvalidInputFile, read_tickets
-from app.services.scoring import MissingEvaluations, apply_ai_results, compute_totals, requiere_ia, score_tiers
+from app.services.scoring import (
+    DIMENSIONES,
+    apply_ai_results,
+    compute_totals,
+    requiere_ia,
+    score_tiers,
+)
 
 log = logging.getLogger(__name__)
 
@@ -42,20 +49,15 @@ def _set(session_id: str, **fields) -> None:
         _progress.setdefault(session_id, {}).update(fields)
 
 
-def _add_processed(session_id: str, n: int) -> None:
-    with _lock:
-        _progress[session_id]["procesados"] += n
-
-
 def get_progress(session_id: str) -> dict | None:
     with _lock:
         p = _progress.get(session_id)
         return dict(p) if p else None
 
 
-def start_analysis(app: Flask, session_id: str, source_path: Path) -> None:
-    _set(session_id, estado="leyendo", procesados=0, total=0, mensaje="Leyendo archivo…")
-    threading.Thread(target=_run, args=(app, session_id, source_path), daemon=True).start()
+def start_analysis(app: Flask, session_id: str, source_path: Path, archivo: str = "") -> None:
+    _set(session_id, estado="leyendo", mensaje="Leyendo archivo…")
+    threading.Thread(target=_run, args=(app, session_id, source_path, archivo), daemon=True).start()
 
 
 def _ticket_payload(row: pd.Series) -> dict:
@@ -120,46 +122,110 @@ def _evaluate_with_retries(batch: list[dict], fn, max_retries: int, sleep=time.s
     return results  # los faltantes los detecta scoring.apply_ai_results
 
 
-def _run(app: Flask, session_id: str, source_path: Path) -> None:
+def _evaluar_lotes(tickets: list[dict], fn, cfg) -> list[EvaluacionTicket]:
+    """Reparte los tickets en lotes de BATCH_SIZE entre MAX_WORKERS hilos."""
+    n = cfg["BATCH_SIZE"]
+    with ThreadPoolExecutor(max_workers=cfg["MAX_WORKERS"]) as pool:
+        lotes = pool.map(lambda i: _evaluate_with_retries(tickets[i:i + n], fn, cfg["MAX_RETRIES"]),
+                         range(0, len(tickets), n))
+        return [r for lote in lotes for r in lote]
+
+
+def _run(app: Flask, session_id: str, source_path: Path, archivo: str = "") -> None:
+    """Análisis principal: solo Python, nunca llama a la IA."""
     with app.app_context():
         cfg = app.config
         try:
-            df = score_tiers(clean(read_tickets(source_path)))
-
-            to_eval = [_ticket_payload(r) for _, r in df[requiere_ia(df)].iterrows()]
-            batch_size = cfg["BATCH_SIZE"]
-            batches = [to_eval[i:i + batch_size] for i in range(0, len(to_eval), batch_size)]
-            modo_ia = evaluator.backend(cfg) != "stub"
-            fn = evaluator.batch_fn(cfg)
-
-            _set(session_id, estado="evaluando", total=len(to_eval), modo_ia=modo_ia,
-                 mensaje=f"Evaluando {len(to_eval):,} tickets cerrados con resolución válida…")
-
-            resultados: list[EvaluacionTicket] = []
-            with ThreadPoolExecutor(max_workers=cfg["MAX_WORKERS"]) as pool:
-                futures = {pool.submit(_evaluate_with_retries, b, fn, cfg["MAX_RETRIES"]): len(b) for b in batches}
-                for fut in as_completed(futures):
-                    resultados.extend(fut.result())
-                    _add_processed(session_id, futures[fut])
-
-            _set(session_id, estado="generando", mensaje="Generando resultados…")
-            try:
-                df = apply_ai_results(df, resultados)
-                no_evaluados = 0
-            except MissingEvaluations as e:
-                # No detener 66k tickets por unos cuantos: quedan en 0 con justificación explícita
-                log.warning("%s tickets sin evaluación tras reintentos", len(e.incident_numbers))
-                resultados += [evaluator.placeholder(i, evaluator.JUSTIFICACION_ERROR_IA) for i in e.incident_numbers]
-                df = apply_ai_results(df, resultados)
-                no_evaluados = len(e.incident_numbers)
+            df = read_tickets(source_path)
+            _set(session_id, estado="calculando", mensaje=f"Calculando puntajes de {len(df):,} tickets…")
+            df = score_tiers(clean(df))
+            to_eval = df.loc[requiere_ia(df), COL_INCIDENT].tolist()
+            sin_ia = [evaluator.placeholder(i, evaluator.JUSTIFICACION_SIN_IA) for i in to_eval]
+            df = apply_ai_results(df, sin_ia)
             df = compute_totals(df)
             storage.save_dataframe(session_id, df)
-            mensaje = "Análisis completo"
-            if no_evaluados:
-                mensaje += f" · {no_evaluados:,} tickets no se pudieron evaluar con IA"
-            _set(session_id, estado="completo", mensaje=mensaje, no_evaluados=no_evaluados)
+            # El estático queda listo de inmediato; el agente sigue en segundo plano en su pestaña
+            if evaluator.backend_agente(cfg) and 0 < len(to_eval) <= cfg["AGENTE_MAX_TICKETS"]:
+                start_agente(app, session_id, archivo)
+            _set(session_id, estado="completo", mensaje="Análisis completo")
         except InvalidInputFile as e:
             _set(session_id, estado="error", mensaje=str(e))
         except Exception:
             log.exception("Fallo del análisis %s", session_id)
             _set(session_id, estado="error", mensaje="Ocurrió un error al procesar el archivo.")
+
+
+# --- Pestaña "Análisis con agente" ---------------------------------------------------
+# Arranca sola al terminar el análisis principal (o con "Evaluar de nuevo"). Evalúa con IA y deja el
+# resultado en otro archivo: las vistas Cerrados / No cerrados, el Excel y el PDF siguen usando el análisis principal.
+
+def _clave_agente(session_id: str) -> str:
+    return f"{session_id}:agente"
+
+
+def get_progress_agente(session_id: str) -> dict | None:
+    return get_progress(_clave_agente(session_id))
+
+
+def start_agente(app: Flask, session_id: str, archivo: str = "") -> bool:
+    """Arranca la evaluación con IA. False si ya hay una en curso para esta sesión."""
+    clave = _clave_agente(session_id)
+    with _lock:  # revisar y marcar en un solo paso: un doble clic no debe llamar dos veces al modelo
+        if _progress.get(clave, {}).get("estado") == "evaluando":
+            return False
+        _progress[clave] = {"estado": "evaluando", "mensaje": ""}
+    threading.Thread(target=_run_agente, args=(app, session_id, archivo), daemon=True).start()
+    return True
+
+
+def _guardar_respuestas(cfg, session_id: str, archivo: str, enviados: int, lotes: list) -> None:
+    """JSON original de cada llamada, con tokens y tiempos. Si falla, el análisis sigue siendo válido."""
+    def respuesta(lote):
+        try:
+            return json.loads(lote.meta["respuesta_cruda"])
+        except (KeyError, TypeError, ValueError):
+            return {"resultados": [r.model_dump() for r in lote.resultados]}
+    llamadas = [{**{k: v for k, v in lote.meta.items() if k not in ("respuesta_cruda", "modelo")},
+                 "respuesta": respuesta(lote)} for lote in lotes]
+    try:
+        storage.save_respuesta_ia(archivo or "archivo", evaluator.modelo_agente(cfg),
+                                  {"session_id": session_id, "tickets_enviados": enviados, "llamadas": llamadas})
+    except OSError:
+        log.exception("No se pudo guardar la respuesta del agente")
+
+
+def _run_agente(app: Flask, session_id: str, archivo: str = "") -> None:
+    clave = _clave_agente(session_id)
+    with app.app_context():
+        cfg = app.config
+        try:
+            df = storage.load_dataframe(session_id)
+            df = score_tiers(df[df["evaluable"]].reset_index(drop=True))
+            df["score_estatico"] = sum(df[f"pts_{d.nombre}_tiers"] for d in DIMENSIONES)
+
+            lote = [_ticket_payload(r) for _, r in df[requiere_ia(df)].iterrows()]
+            fn, respuestas = evaluator.batch_fn(cfg), []
+
+            def evaluar(tickets):
+                respuesta = fn(tickets)
+                respuestas.append(respuesta)
+                return respuesta
+
+            resultados = _evaluar_lotes(lote, evaluar, cfg)
+            if respuestas:
+                _guardar_respuestas(cfg, session_id, archivo, len(lote), respuestas)
+            if not resultados:
+                _set(clave, estado="error", mensaje="El modelo no respondió. Espera unos minutos e inténtalo de nuevo.")
+                return
+            evaluados = {r.incident_number for r in resultados}
+            faltan = [t["incident_number"] for t in lote if t["incident_number"] not in evaluados]
+            resultados += [evaluator.placeholder(i, evaluator.JUSTIFICACION_ERROR_IA) for i in faltan]
+
+            df = compute_totals(apply_ai_results(df, resultados))
+            df["evaluado_ia"] = requiere_ia(df) & ~df[COL_INCIDENT].isin(faltan)
+            storage.save_dataframe(session_id, df, storage.PARQUET_AGENTE)
+            _set(clave, estado="completo",
+                 mensaje=f"{len(faltan)} tickets no se pudieron evaluar. Inténtalo de nuevo." if faltan else "")
+        except Exception:
+            log.exception("Fallo del análisis con agente %s", session_id)
+            _set(clave, estado="error", mensaje="Ocurrió un error al evaluar con el agente.")

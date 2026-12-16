@@ -2,6 +2,7 @@ import json
 from types import SimpleNamespace
 
 import pandas as pd
+import pytest
 
 from app.core.constants import COLS_TO_READ
 from app.core.schemas import EvaluacionLote
@@ -22,69 +23,48 @@ def write_input(tmp_path, n=4):
     return path
 
 
-def test_full_job_marks_unevaluated_tickets_and_completes(app, tmp_path, monkeypatch):
-    app.config.update(BATCH_SIZE=2, MAX_WORKERS=2, MAX_RETRIES=2)
-    monkeypatch.setattr(jobs.time, "sleep", lambda s: None)
-
-    def gemini_que_omite_inc4(tickets):
-        return EvaluacionLote(resultados=[ev(t["incident_number"]) for t in tickets if t["incident_number"] != "INC4"])
-
-    monkeypatch.setattr(evaluator, "evaluate_batch", gemini_que_omite_inc4)
-
-    jobs._set(SID, estado="leyendo", procesados=0, total=0, mensaje="")
-    jobs._run(app, SID, write_input(tmp_path))
-
-    p = jobs.get_progress(SID)
-    assert p["estado"] == "completo" and p["no_evaluados"] == 1 and p["procesados"] == 4
-    df = storage.load_dataframe(SID).set_index("IncidentNumber")
-    assert df.loc["INC1", "score_total"] == 100
-    assert df.loc["INC4", "score_total"] == 57  # solo Tiers: AP/AQ/AR 15 + AF/AG/AH 15 + AM/AN/AO 27
-    assert df.loc["INC4", "justificacion_solucion"].endswith("RESOLUCION: " + evaluator.JUSTIFICACION_ERROR_IA)
-    assert df.loc["INC4", "justificacion_sintoma"].endswith("RESOLUCION: " + evaluator.JUSTIFICACION_ERROR_IA)
+def correr(app, path):
+    jobs._set(SID, estado="leyendo", mensaje="")
+    jobs._run(app, SID, path)
 
 
-def test_workers_llegan_al_cliente_de_gemini(app, tmp_path, monkeypatch):
+def test_el_analisis_principal_nunca_llama_a_la_ia(app, tmp_path, monkeypatch):
+    app.config["EVALUATOR_BACKEND"] = "gemini"
+    app.config["AGENTE_MAX_TICKETS"] = 3  # el agente tampoco corre: el archivo tiene 4
+    monkeypatch.setattr(evaluator, "get_client", lambda: pytest.fail("no debe llamar al modelo"))
+    path = write_input(tmp_path)
+    df = pd.read_excel(path)
+    df.loc[1, "Status"] = "Pendiente"
+    df.loc[4] = {**df.loc[0], "IncidentNumber": "INC5"}
+    df.to_excel(path, index=False)
+    correr(app, path)
+
+    assert jobs.get_progress(SID)["estado"] == "completo"
+    out = storage.load_dataframe(SID).set_index("IncidentNumber")
+    assert out.loc["INC1", "score_total"] == 57  # solo Tiers: AP/AQ/AR 15 + AF/AG/AH 15 + AM/AN/AO 27
+    assert out.loc["INC1", "justificacion_solucion"].endswith("RESOLUCION: " + evaluator.JUSTIFICACION_SIN_IA)
+    assert pd.isna(out.loc["INC2", "score_total"])
+
+
+def test_workers_llegan_al_cliente_de_gemini(app, monkeypatch):
     """Solo se simula el cliente: los workers (hilos) deben poder leer la configuración de Flask."""
     class Modelos:
         def generate_content(self, *, model, contents, config):
+            assert model == "modelo-prueba"
             ids = [t["incident_number"] for t in json.loads(contents[contents.index("["):])]
             return SimpleNamespace(parsed=EvaluacionLote(resultados=[ev(i) for i in ids]), text="{}")
 
     app.config.update(BATCH_SIZE=2, MAX_WORKERS=2, MAX_RETRIES=1)
     monkeypatch.setattr(evaluator, "get_client", lambda: SimpleNamespace(models=Modelos()))
-    jobs._set(SID, estado="leyendo", procesados=0, total=0, mensaje="")
-    jobs._run(app, SID, write_input(tmp_path))
-
-    p = jobs.get_progress(SID)
-    assert p["estado"] == "completo" and p["no_evaluados"] == 0
+    tickets = [{"incident_number": f"INC{i}"} for i in range(5)]
+    res = jobs._evaluar_lotes(tickets, evaluator.batch_fn(app.config), app.config)
+    assert [r.incident_number for r in res] == [t["incident_number"] for t in tickets]
 
 
 def test_job_reports_missing_columns(app, tmp_path):
     path = tmp_path / "malo.xlsx"
     pd.DataFrame([{"IncidentNumber": "INC1"}]).to_excel(path, index=False)
-    jobs._set(SID, estado="leyendo", procesados=0, total=0, mensaje="")
+    jobs._set(SID, estado="leyendo", mensaje="")
     jobs._run(app, SID, path)
     p = jobs.get_progress(SID)
     assert p["estado"] == "error" and "Faltan columnas requeridas" in p["mensaje"]
-
-
-def test_job_sends_only_closed_tickets_to_gemini(app, tmp_path, monkeypatch):
-    enviados = []
-
-    def gemini(tickets):
-        enviados.extend(t["incident_number"] for t in tickets)
-        return EvaluacionLote(resultados=[ev(t["incident_number"]) for t in tickets])
-
-    monkeypatch.setattr(evaluator, "evaluate_batch", gemini)
-    path = write_input(tmp_path, n=3)
-    df = pd.read_excel(path)
-    df.loc[1, "Status"] = "Pendiente"
-    df.to_excel(path, index=False)
-
-    jobs._set(SID, estado="leyendo", procesados=0, total=0, mensaje="")
-    jobs._run(app, SID, path)
-
-    assert sorted(enviados) == ["INC1", "INC3"]
-    assert jobs.get_progress(SID)["total"] == 2
-    out = storage.load_dataframe(SID).set_index("IncidentNumber")
-    assert pd.isna(out.loc["INC2", "score_total"]) and out.loc["INC1", "score_total"] == 100

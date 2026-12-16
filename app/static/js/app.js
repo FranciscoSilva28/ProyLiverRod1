@@ -12,15 +12,19 @@
   const els = {
     dropzone: $("dropzone"), fileInput: $("file-input"), fileInfo: $("file-info"),
     fileName: $("file-name"), fileMeta: $("file-meta"), analyzeBtn: $("analyze-btn"),
-    progress: $("progress"), progressBar: $("progress-bar"), progressFill: $("progress-fill"),
+    progress: $("progress"),
     progressLabel: $("progress-label"), errorMsg: $("error-msg"), statusPill: $("status-pill"),
     downloadExcel: $("download-excel-btn"), openChat: $("open-chat-btn"), noAiBanner: $("no-ai-banner"),
     loader: $("analysis-loader"), loaderLabel: $("loader-label"), chartsGrid: $("charts-grid"),
     viewTabs: $("view-tabs"), downloadPdf: $("download-pdf-btn"), downloadPdfLabel: $("download-pdf-label"),
+    agentePanel: $("agente-panel"), agenteInfo: $("agente-info"), agenteAviso: $("agente-aviso"),
+    agenteBtn: $("agente-btn"), agenteBtnLabel: $("agente-btn-label"), agenteTickets: $("agente-tickets"),
   };
 
   let selectedFile = null;
   let currentVista = "cerrados";  // "cerrados" (con score) | "abiertos" (sin score)
+  let agenteActivo = false;      // la pestaña "Análisis con agente" reemplaza a las gráficas
+  let agenteTimer = null;
   let lastKpis = null;
 
   // ── Estados de página (LiverSystemDesign.md → Page states) ──────────────────
@@ -48,7 +52,10 @@
     toggleFlex(els.progress, processing);
     // Durante el análisis, el logo animado reemplaza a las tarjetas de gráficas
     toggleFlex(els.loader, processing);
-    toggleBlock(els.chartsGrid, !processing);
+    if (state !== "completo") agenteActivo = false;
+    if (!agenteActivo) clearTimeout(agenteTimer);
+    toggleBlock(els.chartsGrid, !processing && !agenteActivo);
+    toggleBlock(els.agentePanel, agenteActivo);
     toggleFlex(els.viewTabs, state === "completo");
     if (state !== "error") toggleBlock(els.errorMsg, false);
     if (processing || state === "inicial" || state === "error") setResultsEnabled(false);
@@ -99,7 +106,7 @@
   els.analyzeBtn.addEventListener("click", async () => {
     if (!selectedFile) return;
     setState("procesando");
-    updateProgress({ mensaje: "Subiendo archivo…", procesados: 0, total: 0 });
+    updateProgress("Subiendo archivo…");
     const body = new FormData();
     body.append("file", selectedFile);
     try {
@@ -114,14 +121,10 @@
     }
   });
 
-  function updateProgress(p) {
-    const pct = p.total ? (p.procesados / p.total) * 100 : 0;
-    els.progressFill.style.width = pct + "%";
-    els.progressBar.setAttribute("aria-valuenow", String(Math.round(pct)));
-    els.progressLabel.textContent = p.total
-      ? `${fmt(p.procesados)} / ${fmt(p.total)} · ${fmt(pct, 1)}% — ${p.mensaje}`
-      : p.mensaje;
-    els.loaderLabel.textContent = p.total ? `${fmt(pct, 1)}% · ${p.mensaje}` : p.mensaje;
+  // El análisis estático no reporta avance por ticket: la barra va llena con franjas en movimiento
+  function updateProgress(mensaje) {
+    els.progressLabel.textContent = mensaje;
+    els.loaderLabel.textContent = mensaje;
   }
 
   function listenProgress() {
@@ -130,7 +133,7 @@
       const p = JSON.parse(e.data);
       if (p.estado === "error") { source.close(); return showError(p.mensaje); }
       if (p.estado === "sin_analisis") { source.close(); return showError("No se encontró el análisis."); }
-      updateProgress(p);
+      updateProgress(p.mensaje);
       if (p.estado === "completo") { source.close(); lastKpis = null; loadResults("cerrados"); }
     };
     source.onerror = () => { source.close(); showError("Se perdió la conexión durante el análisis."); };
@@ -149,6 +152,7 @@
     if (!res.ok) return false;
     const data = await res.json();
     currentVista = data.vista;
+    agenteActivo = false;
     // Mostrar las tarjetas ANTES de dibujar: Plotly mide mal dentro de un contenedor oculto
     setResultsEnabled(true);
     setState("completo");
@@ -208,8 +212,113 @@
   }
 
   document.querySelectorAll(".view-tab").forEach((tab) => tab.addEventListener("click", () => {
-    if (tab.dataset.vista !== currentVista) loadResults(tab.dataset.vista);
+    if (tab.dataset.vista === "agente") { if (!agenteActivo) showAgente(); return; }
+    if (agenteActivo || tab.dataset.vista !== currentVista) loadResults(tab.dataset.vista);
   }));
+
+  // ── Análisis con agente: arranca solo tras "Analizar"; abrir la pestaña no llama al modelo ──
+  const DIMENSIONES = { dispositivo: "Dispositivo", sintoma: "Síntoma", solucion: "Solución" };
+  const MOTORES = { gemini: "Gemini (las notas se envían a Google)", ollama: "Ollama (local)" };
+
+  function showAgente() {
+    agenteActivo = true;
+    setState("completo");
+    document.querySelectorAll(".view-tab").forEach((tab) =>
+      tab.setAttribute("aria-selected", String(tab.dataset.vista === "agente")));
+    toggleFlex(els.noAiBanner, false);
+    els.agenteInfo.textContent = "Cargando…";
+    els.agenteBtn.disabled = true;
+    avisoAgente("");
+    els.agenteTickets.replaceChildren();
+    loadAgente();
+  }
+
+  function avisoAgente(texto) {
+    els.agenteAviso.textContent = texto;
+    toggleBlock(els.agenteAviso, Boolean(texto));
+  }
+
+  async function loadAgente() {
+    clearTimeout(agenteTimer);
+    let data;
+    try {
+      const res = await fetch(URLS.agente);
+      data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+    } catch (err) {
+      if (!agenteActivo) return;
+      els.agenteInfo.textContent = "";
+      avisoAgente(err instanceof TypeError ? "No se pudo conectar con el servidor." : err.message);
+      return;
+    }
+    if (!agenteActivo) return;  // se cambió de pestaña mientras respondía
+    const evaluando = data.estado === "evaluando";
+    els.agenteInfo.textContent = `Tickets por evaluar: ${fmt(data.por_evaluar)}`
+      + (data.motor ? ` · Motor: ${MOTORES[data.motor]} · Modelo: ${data.modelo}` : "");
+    avisoAgente(data.bloqueo || (evaluando
+      ? "Evaluando. Puede tardar unos minutos si el servicio está saturado; puedes usar las otras pestañas mientras tanto."
+      : data.mensaje));
+    els.agenteBtn.disabled = evaluando || Boolean(data.bloqueo);
+    els.agenteBtnLabel.textContent = evaluando ? "Evaluando…"
+      : data.tickets.length ? "Evaluar de nuevo" : "Evaluar con el agente";
+    els.agenteTickets.replaceChildren(...(evaluando ? [] : data.tickets.map(agenteCard)));
+    if (evaluando) agenteTimer = setTimeout(loadAgente, 2000);
+  }
+
+  els.agenteBtn.addEventListener("click", async () => {
+    els.agenteBtn.disabled = true;
+    try {
+      const res = await fetch(URLS.agente, { method: "POST" });
+      if (!res.ok && res.status !== 409) {  // 409: ya hay una en curso, basta con seguirla
+        const data = await res.json().catch(() => ({}));
+        avisoAgente(data.error || "No se pudo iniciar la evaluación.");
+        return;
+      }
+      if (agenteActivo) loadAgente();
+    } catch {
+      avisoAgente("No se pudo conectar con el servidor.");
+      els.agenteBtn.disabled = false;
+    }
+  });
+
+  function elem(tag, cls, text = "") {
+    const el = document.createElement(tag);
+    el.className = cls;
+    el.textContent = text;
+    return el;
+  }
+
+  function agenteCard(t) {
+    const card = elem("article", "card flex flex-col gap-gutter-md");
+    const header = elem("header", "flex flex-wrap items-center justify-between gap-gutter-sm");
+    const scores = elem("div", "flex flex-wrap items-center gap-gutter-sm text-label-sm tabular-nums");
+    scores.append(
+      elem("span", "px-gutter-sm py-[2px] rounded-full bg-surface-container text-on-surface-variant", `Estático: ${t.score_estatico}`),
+      t.evaluado
+        ? elem("span", "px-gutter-sm py-[2px] rounded-full bg-primary-container text-on-primary-container", `Con agente: ${t.score_total} / 100`)
+        : elem("span", "px-gutter-sm py-[2px] rounded-full bg-warning-container text-on-warning-container", "Sin evaluar por el agente"));
+    header.append(elem("h3", "font-mono text-mono-sm", t.incident), scores);
+
+    const nota = elem("p", "rounded bg-surface-container-low p-gutter-md text-body-sm whitespace-pre-line break-words",
+                      t.resolucion || "Sin nota de resolución válida");
+    const grid = elem("div", "grid grid-cols-1 md:grid-cols-3 gap-gutter-md");
+    for (const d of t.dimensiones) {
+      const box = elem("div", "rounded border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs");
+      const titulo = elem("div", "flex items-center justify-between gap-gutter-sm");
+      titulo.append(elem("h4", "text-title-sm", DIMENSIONES[d.nombre]),
+                    elem("span", "text-label-sm tabular-nums", `${d.score} / ${d.maximo}`));
+      box.append(titulo);
+      if (t.evaluado) {
+        box.append(elem("span", "w-fit px-gutter-sm py-[2px] rounded-full text-label-sm "
+          + (d.cumple ? "bg-success-container text-on-success-container" : "bg-error-container text-on-error-container"),
+          d.cumple ? "La nota cumple" : "La nota no cumple"));
+      }
+      box.append(elem("p", "text-body-sm text-on-surface-variant break-words", d.justificacion));
+      grid.append(box);
+    }
+    card.append(header, nota, grid);
+    return card;
+  }
 
   function countUp(el, target, decimals, suffix = "") {
     if (reducedMotion) { el.textContent = fmt(target, decimals) + suffix; return; }

@@ -3,7 +3,7 @@ import pandas as pd
 from app.core.constants import COLS_TO_READ
 from app.services import charts
 from app.services.cleaning import clean
-from app.services.evaluator import evaluate_batch_stub
+from app.services.evaluator import JUSTIFICACION_SIN_IA, placeholder
 from app.services.scoring import apply_ai_results, compute_totals, score_tiers
 
 
@@ -11,8 +11,8 @@ def scored_df(rows: list[dict]) -> pd.DataFrame:
     base = {c: "X" for c in COLS_TO_READ}
     base["Status"] = "Cerrado"
     df = score_tiers(clean(pd.DataFrame([{**base, **r} for r in rows])))
-    tickets = [{"incident_number": i} for i in df.loc[df["aw_valido"], "IncidentNumber"]]
-    return compute_totals(apply_ai_results(df, evaluate_batch_stub(tickets).resultados))
+    sin_ia = [placeholder(i, JUSTIFICACION_SIN_IA) for i in df.loc[df["aw_valido"], "IncidentNumber"]]
+    return compute_totals(apply_ai_results(df, sin_ia))
 
 
 def test_build_all_produces_every_chart():

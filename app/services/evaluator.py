@@ -7,8 +7,8 @@ El motor se elige con EVALUATOR_BACKEND (ver `backend`); ambos usan el mismo pro
   cruda, tokens de entrada/salida y tiempos (para auditar, medir y guardar el JSON por lote)
 - Los reintentos y la detección de tickets faltantes viven en jobs._evaluate_with_retries
 
-Mientras Gemini no esté configurado (GCP_PROJECT vacío) se usa `evaluate_batch_stub`:
-todo en False con una justificación que lo indica. La UI muestra el aviso "Modo sin IA".
+Solo la pestaña "Análisis con agente" y los scripts de calibración llaman al modelo. El análisis
+principal es estático y usa `placeholder`: todo en False con una justificación que lo indica.
 """
 
 import json
@@ -21,7 +21,8 @@ from google.genai import types
 from app.core.schemas import EvaluacionLote, EvaluacionTicket
 from app.services.gemini_client import get_client, load_prompt, load_standard
 
-JUSTIFICACION_SIN_IA = "Evaluación IA pendiente: Gemini no está configurado."
+JUSTIFICACION_SIN_IA = "No evaluada en el análisis estático."
+JUSTIFICACION_SIN_IA_ANTERIOR = "Evaluación IA pendiente: Gemini no está configurado."  # sesiones previas al 16/12/2026
 JUSTIFICACION_ERROR_IA = "No se pudo evaluar con IA tras varios intentos."
 
 
@@ -142,13 +143,20 @@ def backend(cfg) -> str:
     return "gemini" if cfg["GEMINI_ENABLED"] else "stub"
 
 
-def batch_fn(cfg):
-    """Función de evaluación de lotes del motor configurado (se busca al llamar: tests la sustituyen).
+def backend_agente(cfg) -> str | None:
+    """Motor de la pestaña "Análisis con agente"; None = apagada o sin Gemini configurado."""
+    motor = backend(cfg)
+    return None if motor == "stub" or (motor == "gemini" and not cfg["GEMINI_ENABLED"]) else motor
 
-    Abre su propio contexto de Flask en cada llamada: los workers son hilos aparte y no heredan `current_app`.
-    """
-    fn = {"gemini": lambda t: evaluate_batch(t), "ollama": lambda t: evaluate_batch_ollama(t),
-          "stub": evaluate_batch_stub}[backend(cfg)]
+
+def modelo_agente(cfg) -> str:
+    return cfg["OLLAMA_MODEL"] if backend(cfg) == "ollama" else cfg["GEMINI_MODEL"]
+
+
+def batch_fn(cfg):
+    """Función de evaluación de lotes del motor configurado (se busca al llamar: tests la sustituyen)."""
+    fn = {"gemini": lambda t: evaluate_batch(t), "ollama": lambda t: evaluate_batch_ollama(t)}[backend(cfg)]
+    # Cada llamada abre un contexto de Flask: los workers son hilos aparte y no heredan `current_app`
     app = current_app._get_current_object()
 
     def en_contexto(tickets: list[dict]) -> EvaluacionLote:
@@ -168,7 +176,3 @@ def placeholder(incident_number: str, justificacion: str) -> EvaluacionTicket:
         justificacion_sintoma=justificacion,
         justificacion_solucion=justificacion,
     )
-
-
-def evaluate_batch_stub(tickets: list[dict]) -> EvaluacionLote:
-    return EvaluacionLote(resultados=[placeholder(t["incident_number"], JUSTIFICACION_SIN_IA) for t in tickets])

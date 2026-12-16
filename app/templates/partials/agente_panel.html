@@ -1,0 +1,24 @@
+{# Pestaña "Análisis con agente": app.js la llena con GET /analysis/agente #}
+<section id="agente-panel" class="hidden flex flex-col gap-gutter-lg" aria-live="polite">
+  <article class="card flex flex-col gap-gutter-md">
+    <header class="flex items-start gap-gutter-md">
+      <span class="icon-chip"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">smart_toy</span></span>
+      <div>
+        <h2 class="text-title-md">Análisis con agente</h2>
+        <p class="text-body-sm text-on-surface-variant">El agente lee la nota de solución (RESOLUCION) de cada ticket cerrado y
+          completa los puntos que el análisis estático no puede dar.</p>
+      </div>
+    </header>
+    <p id="agente-info" class="text-body-sm text-on-surface-variant"></p>
+    <p id="agente-aviso" class="hidden rounded bg-warning-container text-on-warning-container p-gutter-md text-body-sm" role="status"></p>
+    <button id="agente-btn" type="button" disabled
+            class="w-fit inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-[10px] rounded bg-primary text-on-primary text-label-lg
+                   shadow-card hover:shadow-card-hover hover:brightness-110 transition duration-state-change ease-state-change
+                   focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2
+                   disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:brightness-100">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">play_arrow</span>
+      <span id="agente-btn-label">Evaluar con el agente</span>
+    </button>
+  </article>
+  <div id="agente-tickets" class="flex flex-col gap-gutter-lg"></div>
+</section>
