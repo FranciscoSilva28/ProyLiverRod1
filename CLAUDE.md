@@ -34,7 +34,7 @@ tools\tailwindcss.exe -c tailwind.config.js -i app/static/css/input.css -o app/s
 - `tools/tailwindcss.exe` es el ejecutable standalone de Tailwind v3.4.17 (no está en git). Recompilar el CSS tras cambiar clases en templates o JS (agregar `--watch` mientras se trabaja en la UI).
 - Sin `GCP_PROJECT` ni `GEMINI_API_KEY` en `.env` la app corre en **modo sin IA**: solo puntúan los Tiers (máx. 57) y la UI muestra un aviso.
 - Motor del evaluador: `EVALUATOR_BACKEND=gemini|ollama|stub` (vacío = automático). Mismo prompt y schema en ambos;
-  el chat siempre usa Gemini. Con Ollama en CPU usar `BATCH_SIZE=5` y `MAX_WORKERS=1`. Ver `.env.example`.
+  el chat siempre usa Gemini y `stub` también lo desactiva (botón oculto, la ruta responde 503). Con Ollama en CPU usar `BATCH_SIZE=5` y `MAX_WORKERS=1`. Ver `.env.example`.
 - `SECRET_KEY` vacía en `.env`: en local se usa una de desarrollo; en Cloud Run hay que definirla (si falta, la app falla a propósito).
 - En local, las sesiones se guardan en `data/sessions/<session_id>/` (excluido de git).
 
@@ -538,6 +538,7 @@ Las gráficas son **100% Python/pandas** — Gemini no participa en su generaci�
 | CI del equipo                     | AR contiene modelo/tipo (válido en ITIL)                           |
 | Número de serie                   | No disponible en este Excel                                        |
 | Acceso a Google Cloud             | Vertex AI con la cuenta del usuario (ADC) en `crp-qas-sop-soportec` (pruebas), sin API key; `GCP_LOCATION=us` (ver "Acceso a Google Cloud") |
+| IA en la app                      | Desactivada por ahora (15/12/2026): `EVALUATOR_BACKEND=stub` apaga evaluador y chat; para reactivar, `gemini` y autorización del líder |
 | Emojis                            | No usar en comentarios de código ni en mensajes de scripts (pedido del usuario) |
 | Procesamiento                     | Asíncrono, lotes de 10 (con 25 o más baja Síntoma), 10 workers paralelos, SSE progreso |
 | Estado de sesión                  | Cloud Storage (`.parquet` por `session_id` UUID)                   |
@@ -677,7 +678,8 @@ Permisos de la cuenta empresarial del usuario, consultados con `testIamPermissio
 Al recibir los roles: `gcloud auth application-default set-quota-project crp-qas-sop-soportec`; en `.env` poner
 `GCP_PROJECT=crp-qas-sop-soportec`, `GCP_LOCATION=us`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `EVALUATOR_BACKEND=stub`; probar con
 el comando de calibración anonimizada agregando `--lote 1 --limite 1`, y después con los 49 tickets. Mientras tanto, dejar `GCP_PROJECT` vacío.
-`stub` no desactiva el chat: no usarlo con datos reales sin autorización (con `GEMINI_API_KEY` los envía a AI Studio).
+Desde el 15/12/2026 `stub` apaga toda la IA de la app, también el chat (antes seguía activo con `GEMINI_API_KEY`). Los scripts de
+calibración y medición sí llaman a Gemini aunque esté en `stub`.
 
 ### Qué recibe el evaluador
 
@@ -720,6 +722,12 @@ AW con `===`; `lote.meta` con respuesta cruda, tokens y tiempos (paso A del JSON
   Ahora `evaluator.batch_fn` lo abre en cada llamada; hay test que simula solo el cliente. Falta probar "Analizar" con Gemini real.
 - `scripts/medir_workers.py` y lotes de 10 por defecto (ver "Workers y tamaño de lote").
 - Emojis quitados de comentarios y mensajes del código (`CLAUDE.md` y `reference/` sin tocar).
+
+**Hecho el 15/12/2026** (118 tests):
+
+- A pedido del usuario, la app queda **sin IA, solo análisis estático** (máx. 57): `EVALUATOR_BACKEND=stub` ahora también desactiva
+  el chat (`chat_agent.disponible`): botón oculto y `/chat/message` responde 503. Aviso de la página actualizado. Sin revisar en el navegador.
+- Se le dio al usuario la consulta para verificar los roles de Google Cloud; resultado sin reportar.
 
 **Siguiente:**
 

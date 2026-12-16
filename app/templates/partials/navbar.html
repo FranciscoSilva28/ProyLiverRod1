@@ -6,7 +6,7 @@
       <span class="hidden md:block font-headline text-headline-md leading-tight">Analizador<br class="lg:hidden"> de Tickets</span>
     </a>
     <button id="open-chat-btn" type="button" disabled title="Disponible al terminar el análisis"
-            class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-full bg-surface text-primary text-label-lg
+            class="{{ 'inline-flex' if chat_disponible else 'hidden' }} items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-full bg-surface text-primary text-label-lg
                    shadow-card hover:bg-primary-container transition-colors duration-state-change ease-state-change
                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-rosa-liverpool focus-visible:ring-offset-2 focus-visible:ring-offset-rosa-liverpool
                    disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-surface">

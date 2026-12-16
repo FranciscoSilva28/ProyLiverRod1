@@ -93,6 +93,11 @@ FUNCTION_DECLARATIONS = [
 ]
 
 
+def disponible(cfg) -> bool:
+    """El chat requiere Gemini configurado; EVALUATOR_BACKEND=stub apaga toda la IA, también el chat."""
+    return bool(cfg["GEMINI_ENABLED"]) and cfg["EVALUATOR_BACKEND"] != "stub"
+
+
 def _system_instruction(df: pd.DataFrame) -> str:
     return (
         load_prompt("chat_system.md")

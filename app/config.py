@@ -23,7 +23,8 @@ class Config:
     GEMINI_ENABLED = bool(GCP_PROJECT or GEMINI_API_KEY)
 
     # Motor del evaluador batch: "gemini" | "ollama" | "stub" (sin IA).
-    # Vacío = automático: gemini si está configurado, si no stub. El chat siempre usa Gemini.
+    # Vacío = automático: gemini si está configurado, si no stub. El chat siempre usa Gemini;
+    # con "stub" también queda desactivado.
     EVALUATOR_BACKEND = os.environ.get("EVALUATOR_BACKEND", "").strip().lower()
     OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
     OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3:30b-a3b")

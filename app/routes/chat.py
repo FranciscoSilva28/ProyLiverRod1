@@ -29,8 +29,8 @@ def message():
     df = storage.load_dataframe(sid) if sid else None
     if df is None:
         return _reply("Primero carga y analiza un archivo.", 409)
-    if not current_app.config["GEMINI_ENABLED"]:
-        return _reply("El chat estará disponible cuando se conecte Gemini.", 503)
+    if not chat_agent.disponible(current_app.config):
+        return _reply("El chat está desactivado.", 503)
 
     # El historial incluye la pregunta actual al final (lo agrega el frontend): se excluye
     if historial and historial[-1].get("role") == "user" and historial[-1].get("text") == pregunta:
